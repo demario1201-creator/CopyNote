@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 
 /// 迷你悬浮条的吸附边缘。
-enum MiniEdge { case left, right }
+enum MiniEdge: String, Codable, Equatable { case left, right }
 
 /// 一次吸附的几何结果：休息态（半隐藏）与窥视态（滑出）的 frame。
 struct SnapResult {

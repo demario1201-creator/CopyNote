@@ -1,9 +1,13 @@
 import Foundation
 import Observation
+import OSLog
 
 /// 便签存储：内存数组 + JSON 文件持久化 + 关键字搜索。
 @Observable
 final class NoteStore {
+    private static let logger = Logger(subsystem: "com.vividz.CopyNote", category: "NoteStore")
+    private static let autoBackupRetentionDays = 7
+
     enum SortOrder: String, Codable, CaseIterable, Identifiable {
         case updatedDesc = "最近更新"
         case updatedAsc  = "最早更新"
@@ -24,6 +28,13 @@ final class NoteStore {
     }
 
     private(set) var notes: [Note] = []
+    /// 所有出现过的标签缓存（去重 + 按使用频率降序，随 notes 变更重建，避免视图重绘时反复全量统计）
+    private(set) var allTags: [String] = []
+    /// 若启动加载 notes.json 发生损坏，记录挪存后的原文件路径以便提示用户恢复
+    private(set) var corruptedBackupURL: URL?
+    /// 最近一次存储层读写错误（便于排查与测试）
+    private(set) var lastErrorMessage: String?
+
     var sortOrder: SortOrder = .updatedDesc {
         didSet { sortInPlace() }
     }
@@ -32,11 +43,16 @@ final class NoteStore {
     private let prefsURL: URL
     private let backupDir: URL
 
-    init() {
+    init(storageDirectory: URL? = nil) {
         let fm = FileManager.default
-        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let dir = support.appendingPathComponent("CopyNote", isDirectory: true)
+        let dir: URL
+        if let storageDirectory {
+            dir = storageDirectory
+        } else {
+            let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? URL(fileURLWithPath: NSTemporaryDirectory())
+            dir = support.appendingPathComponent("CopyNote", isDirectory: true)
+        }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         self.fileURL = dir.appendingPathComponent("notes.json")
         self.prefsURL = dir.appendingPathComponent("prefs.json")
@@ -45,6 +61,7 @@ final class NoteStore {
         loadPrefs()
         load()
         sortInPlace()
+        rebuildTagCache()
     }
 
     // MARK: - Persistence
@@ -57,53 +74,102 @@ final class NoteStore {
     }
 
     private func savePrefs() {
-        guard let data = try? JSONEncoder().encode(sortOrder) else { return }
-        try? data.write(to: prefsURL, options: .atomic)
-    }
-
-    // MARK: - Persistence
-
-    private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        if let arr = try? decoder.decode([Note].self, from: data) {
-            notes = arr
+        do {
+            let data = try JSONEncoder().encode(sortOrder)
+            try data.write(to: prefsURL, options: .atomic)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            Self.logger.error("Failed to save prefs: \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    private func save() {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(notes) else { return }
-        try? data.write(to: fileURL, options: .atomic)
-        performDailyBackup()
+    private func load() {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            notes = try decoder.decode([Note].self, from: data)
+            corruptedBackupURL = nil
+            lastErrorMessage = nil
+        } catch {
+            // 读取或解码失败：保留损坏现场，避免后续保存静默覆盖原始数据
+            lastErrorMessage = error.localizedDescription
+            corruptedBackupURL = preserveCorruptedFile()
+            Self.logger.error("Failed to load notes.json: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func preserveCorruptedFile() -> URL? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stamp = formatter.string(from: Date())
+        let target = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("notes-corrupted-\(stamp).json")
+        do {
+            if fm.fileExists(atPath: target.path) {
+                try fm.removeItem(at: target)
+            }
+            try fm.moveItem(at: fileURL, to: target)
+            return target
+        } catch {
+            Self.logger.error("Failed to preserve corrupted notes.json: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// 弹窗已展示后清除待提醒状态
+    func clearCorruptedBackupNotice() {
+        corruptedBackupURL = nil
+    }
+
+    private func save(now: Date = Date()) {
+        do {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(notes)
+            try data.write(to: fileURL, options: .atomic)
+            lastErrorMessage = nil
+            performDailyBackup(now: now)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            Self.logger.error("Failed to save notes.json: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - F8 Auto Backup
 
+    /// 判断文件名是否为自动每日备份（notes-YYYYMMDD.json），避免误删用户手动备份（notes-manual-*.json）
+    static func isAutoBackupFilename(_ name: String) -> Bool {
+        guard name.hasPrefix("notes-"), name.hasSuffix(".json") else { return false }
+        let middle = name.dropFirst("notes-".count).dropLast(".json".count)
+        return middle.count == 8 && middle.allSatisfy(\.isNumber)
+    }
+
     /// 每日自动备份：如果今天还没备份过，复制 notes.json → backups/notes-YYYYMMDD.json
-    /// 保留最近 7 份备份，更早的自动删除
-    private func performDailyBackup() {
+    /// 仅清理超过 7 天的自动备份，保留所有用户手动备份。
+    func performDailyBackup(now: Date = Date()) {
         let fm = FileManager.default
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd"
-        let today = formatter.string(from: Date())
+        let today = formatter.string(from: now)
         let backupURL = backupDir.appendingPathComponent("notes-\(today).json")
 
-        // 今天已备份 → 跳过
-        guard !fm.fileExists(atPath: backupURL.path) else { return }
+        // 今天未备份则创建今日快照
+        if !fm.fileExists(atPath: backupURL.path), fm.fileExists(atPath: fileURL.path) {
+            try? fm.copyItem(at: fileURL, to: backupURL)
+        }
 
-        // 复制当前 notes.json 到备份
-        try? fm.copyItem(at: fileURL, to: backupURL)
-
-        // 清理超过 7 天的旧备份
+        // 仅清理超过 7 天的自动备份，不触碰手动备份
         if let files = try? fm.contentsOfDirectory(at: backupDir,
                                                     includingPropertiesForKeys: [.contentModificationDateKey],
                                                     options: [.skipsHiddenFiles]) {
-            let cutoff = Date().addingTimeInterval(-7 * 24 * 3600)
-            for file in files where file.pathExtension == "json" {
+            let cutoff = now.addingTimeInterval(-TimeInterval(Self.autoBackupRetentionDays) * 24 * 3600)
+            for file in files where Self.isAutoBackupFilename(file.lastPathComponent) {
                 if let mdate = try? file.resourceValues(forKeys: [.contentModificationDateKey])
                     .contentModificationDate,
                     mdate < cutoff {
@@ -144,8 +210,14 @@ final class NoteStore {
         let stamp = formatter.string(from: Date())
         let backupURL = backupDir.appendingPathComponent("notes-manual-\(stamp).json")
         guard fm.fileExists(atPath: fileURL.path) else { return nil }
-        try? fm.copyItem(at: fileURL, to: backupURL)
-        return backupURL
+        do {
+            try fm.copyItem(at: fileURL, to: backupURL)
+            return backupURL
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            Self.logger.error("Failed to create manual backup: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     // MARK: - CRUD
@@ -154,8 +226,27 @@ final class NoteStore {
     func add(_ note: Note = Note(title: "", content: "")) -> Note {
         notes.insert(note, at: 0)
         sortInPlace()
+        rebuildTagCache()
         save()
         return note
+    }
+
+    /// 批量导入便签：按 ID 去重后一次性排序并写盘，避免逐条导入反复全量落盘。
+    @discardableResult
+    func importBatch(_ incoming: [Note]) -> Int {
+        var seenIDs = Set(notes.map(\.id))
+        var toAdd: [Note] = []
+        for note in incoming {
+            if seenIDs.insert(note.id).inserted {
+                toAdd.append(note)
+            }
+        }
+        guard !toAdd.isEmpty else { return 0 }
+        notes.insert(contentsOf: toAdd, at: 0)
+        sortInPlace()
+        rebuildTagCache()
+        save()
+        return toAdd.count
     }
 
     func update(_ note: Note) {
@@ -164,6 +255,7 @@ final class NoteStore {
         n.updatedAt = .now
         notes[i] = n
         sortInPlace()
+        rebuildTagCache()
         save()
     }
 
@@ -171,11 +263,13 @@ final class NoteStore {
     func replaceNotes(_ newNotes: [Note]) {
         notes = newNotes
         sortInPlace()
+        rebuildTagCache()
         save()
     }
 
     func delete(_ note: Note) {
         notes.removeAll { $0.id == note.id }
+        rebuildTagCache()
         save()
     }
 
@@ -195,13 +289,14 @@ final class NoteStore {
         guard let i = notes.firstIndex(where: { $0.id == note.id }) else { return }
         notes[i].isLocked.toggle()
         notes[i].updatedAt = .now
+        sortInPlace()
         save()
     }
 
     /// F5：复制一条新便签（ID/时间重置，保留标题/内容/标签/颜色/星标，不保留锁定）。
     @discardableResult
     func duplicate(_ note: Note) -> Note {
-        var copy = Note(title: note.title.isEmpty ? "" : note.title + " 副本",
+        let copy = Note(title: note.title.isEmpty ? "" : note.title + " 副本",
                         content: note.content,
                         tags: note.tags,
                         colorHex: note.colorHex,
@@ -209,6 +304,7 @@ final class NoteStore {
                         isLocked: false)
         notes.insert(copy, at: 0)
         sortInPlace()
+        rebuildTagCache()
         save()
         return copy
     }
@@ -261,15 +357,15 @@ final class NoteStore {
 
     // MARK: - Tags
 
-    /// 所有出现过的标签（去重 + 按使用频率排序）。
-    var allTags: [String] {
+    /// 重建标签词频缓存（去重 + 按使用频率降序，同频按字典序稳定排序）。
+    private func rebuildTagCache() {
         var counts: [String: Int] = [:]
         for note in notes {
             for tag in note.tags {
                 counts[tag, default: 0] += 1
             }
         }
-        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+        allTags = counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
     /// 给指定便签添加标签（去重）。
@@ -280,6 +376,7 @@ final class NoteStore {
         notes[i].tags.append(clean)
         notes[i].updatedAt = .now
         sortInPlace()
+        rebuildTagCache()
         save()
     }
 
@@ -289,6 +386,7 @@ final class NoteStore {
         notes[i].tags.removeAll { $0 == tag }
         notes[i].updatedAt = .now
         sortInPlace()
+        rebuildTagCache()
         save()
     }
 }

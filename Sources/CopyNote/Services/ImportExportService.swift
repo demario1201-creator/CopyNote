@@ -80,12 +80,7 @@ enum ImportExportService {
             return 0
         }
 
-        let existingIDs = Set(store.notes.map(\.id))
-        var count = 0
-        for note in imported where !existingIDs.contains(note.id) {
-            store.add(note)
-            count += 1
-        }
+        let count = store.importBatch(imported)
 
         if count > 0 {
             showAlert(title: AppStrings.App.name,

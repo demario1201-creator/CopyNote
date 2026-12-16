@@ -5,11 +5,12 @@ MODE="${1:-run}"
 APP_NAME="CopyNote"
 BUNDLE_ID="com.vividz.CopyNote"
 MIN_SYSTEM_VERSION="14.0"
-APP_VERSION="1.7.0"
+APP_VERSION="2.0.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
+APP_ZIP="$DIST_DIR/$APP_NAME.zip"
 APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
@@ -18,16 +19,52 @@ INFO_PLIST="$APP_CONTENTS/Info.plist"
 ICON_FILE="AppIcon.icns"
 SOURCE_RESOURCES="$ROOT_DIR/Resources"
 
+BUILD_CONFIG="debug"
+IS_UNIVERSAL="false"
+case "$MODE" in
+  release|--release|release-run|--release-run)
+    BUILD_CONFIG="release"
+    ;;
+  universal|--universal)
+    BUILD_CONFIG="release"
+    IS_UNIVERSAL="true"
+    ;;
+  run|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify)
+    BUILD_CONFIG="debug"
+    ;;
+  *)
+    echo "usage: $0 [run|release|release-run|universal|--debug|--logs|--telemetry|--verify]" >&2
+    exit 2
+    ;;
+esac
+
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
-swift build --disable-sandbox
-BUILD_BINARY="$(swift build --disable-sandbox --show-bin-path)/$APP_NAME"
+if [ "$IS_UNIVERSAL" = "true" ]; then
+  swift build -c release --triple arm64-apple-macosx14.0 --disable-sandbox
+  swift build -c release --triple x86_64-apple-macosx14.0 --disable-sandbox
+  ARM64_BIN="$(swift build -c release --triple arm64-apple-macosx14.0 --disable-sandbox --show-bin-path)/$APP_NAME"
+  X86_64_BIN="$(swift build -c release --triple x86_64-apple-macosx14.0 --disable-sandbox --show-bin-path)/$APP_NAME"
+  BUILD_BINARY="$DIST_DIR/$APP_NAME-universal"
+  mkdir -p "$DIST_DIR"
+  lipo -create "$ARM64_BIN" "$X86_64_BIN" -output "$BUILD_BINARY"
+else
+  swift build -c "$BUILD_CONFIG" --disable-sandbox
+  BUILD_BINARY="$(swift build -c "$BUILD_CONFIG" --disable-sandbox --show-bin-path)/$APP_NAME"
+fi
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS"
 mkdir -p "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_BINARY"
+if [ "$IS_UNIVERSAL" = "true" ]; then
+  rm -f "$BUILD_BINARY"
+fi
 chmod +x "$APP_BINARY"
+
+if [ "$BUILD_CONFIG" = "release" ]; then
+  strip -x "$APP_BINARY"
+fi
 
 if [ -d "$SOURCE_RESOURCES" ]; then
   cp -R "$SOURCE_RESOURCES"/. "$APP_RESOURCES"/
@@ -64,8 +101,24 @@ open_app() {
   /usr/bin/open -n "$APP_BUNDLE"
 }
 
+package_zip() {
+  rm -f "$APP_ZIP"
+  /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$APP_ZIP"
+  echo "Release bundle ready:"
+  du -sh "$APP_BUNDLE" "$APP_ZIP"
+  ls -lh "$APP_BINARY"
+  file "$APP_BINARY"
+}
+
 case "$MODE" in
   run)
+    open_app
+    ;;
+  release|--release|universal|--universal)
+    package_zip
+    ;;
+  release-run|--release-run)
+    package_zip
     open_app
     ;;
   --debug|debug)
@@ -83,9 +136,5 @@ case "$MODE" in
     open_app
     sleep 1
     pgrep -x "$APP_NAME" >/dev/null
-    ;;
-  *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2
-    exit 2
     ;;
 esac

@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// 关键字搜索栏。
+/// 关键字搜索栏：支持外部传入 FocusState，实现全局热键唤出后自动聚焦。
 struct SearchBar: View {
     @Binding var text: String
+    var isFocused: FocusState<Bool>.Binding
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("搜索标题或内容…", text: $text)
+            TextField(AppStrings.Search.placeholder, text: $text)
                 .textFieldStyle(.plain)
                 .submitLabel(.search)
+                .focused(isFocused)
             if !text.isEmpty {
                 Button {
                     text = ""

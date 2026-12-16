@@ -2,35 +2,216 @@ import SwiftUI
 import AppKit
 import Observation
 
+enum SettingsTab: Hashable {
+    case general
+    case hotkey
+    case language
+    case backup
+    case about
+}
+
+@Observable
+final class SettingsRouter {
+    var selectedTab: SettingsTab = .general
+}
+
 /// 设置主面板：齿轮图标点击后打开
-/// TabView：快捷键 / 语言 / 自动备份 / 关于
+/// TabView：常规 / 快捷键 / 语言 / 自动备份 / 关于
 struct SettingsView: View {
     @Environment(NoteStore.self) private var store
+    @Environment(SettingsRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        TabView {
+        @Bindable var bindableRouter = router
+        TabView(selection: $bindableRouter.selectedTab) {
+            GeneralSettingsView()
+                .tabItem {
+                    Label(AppStrings.Settings.general, systemImage: "slider.horizontal.3")
+                }
+                .tag(SettingsTab.general)
+
             HotkeySettingsView()
                 .tabItem {
                     Label(AppStrings.Settings.hotkey, systemImage: "keyboard")
                 }
+                .tag(SettingsTab.hotkey)
 
             LanguageSettingsView()
                 .tabItem {
                     Label(AppStrings.Settings.language, systemImage: "globe")
                 }
+                .tag(SettingsTab.language)
 
             BackupSettingsView()
                 .tabItem {
                     Label(AppStrings.Settings.backup, systemImage: "externaldrive.badge.checkmark")
                 }
+                .tag(SettingsTab.backup)
 
             AboutSettingsView()
                 .tabItem {
                     Label(AppStrings.Settings.about, systemImage: "info.circle")
                 }
+                .tag(SettingsTab.about)
         }
         .frame(minWidth: 560, minHeight: 480)
+    }
+}
+
+// MARK: - 常规设置（开机自启 / 仅菜单栏运行）
+
+private struct GeneralSettingsView: View {
+    @State private var prefs = AppPreferences.shared
+    @State private var launchAtLoginOn = AppPreferences.shared.isLaunchAtLoginEnabled
+    @State private var requiresApproval = AppPreferences.shared.launchAtLoginRequiresApproval
+    @State private var loginError: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack {
+                Label(AppStrings.Settings.general, systemImage: "slider.horizontal.3")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+            }
+            Divider()
+
+            VStack(alignment: .leading, spacing: 14) {
+                settingCard {
+                    Toggle(isOn: Binding(
+                        get: { launchAtLoginOn },
+                        set: { toggleLaunchAtLogin($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(AppStrings.Settings.launchAtLogin)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(AppStrings.Settings.launchAtLoginDesc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+
+                    if requiresApproval {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .font(.system(size: 11))
+                            Text(AppStrings.Settings.launchAtLoginApprovalHint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button(AppStrings.Settings.openLoginItems) {
+                                prefs.openSystemLoginItemsSettings()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .padding(.top, 6)
+                    }
+
+                    if let loginError {
+                        Text(loginError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .padding(.top, 4)
+                    }
+                }
+
+                settingCard {
+                    Toggle(isOn: Binding(
+                        get: { prefs.hideDockIcon },
+                        set: { newValue in
+                            prefs.hideDockIcon = newValue
+                            prefs.applyActivationPolicy(keepFrontWindow: NSApp.keyWindow)
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(AppStrings.Settings.hideDockIcon)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(AppStrings.Settings.hideDockIconDesc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+
+                settingCard {
+                    Toggle(isOn: Binding(
+                        get: { prefs.autoHideAfterQuickCopy },
+                        set: { prefs.autoHideAfterQuickCopy = $0 }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(AppStrings.Settings.autoHideAfterQuickCopy)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(AppStrings.Settings.autoHideAfterQuickCopyDesc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+
+                settingCard {
+                    Toggle(isOn: Binding(
+                        get: { prefs.persistClipboardHistory },
+                        set: { newValue in
+                            prefs.persistClipboardHistory = newValue
+                            ClipboardHistoryStore.shared.setPersistenceEnabled(newValue)
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(AppStrings.Settings.persistClipboardHistory)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(AppStrings.Settings.persistClipboardHistoryDesc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+            }
+
+            Spacer()
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { refreshLoginItemState() }
+    }
+
+    @ViewBuilder
+    private func settingCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            content()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.primary.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
+    }
+
+    private func refreshLoginItemState() {
+        launchAtLoginOn = prefs.isLaunchAtLoginEnabled
+        requiresApproval = prefs.launchAtLoginRequiresApproval
+    }
+
+    private func toggleLaunchAtLogin(_ enabled: Bool) {
+        loginError = nil
+        do {
+            try prefs.setLaunchAtLogin(enabled)
+            refreshLoginItemState()
+        } catch {
+            refreshLoginItemState()
+            loginError = String(format: AppStrings.Settings.launchAtLoginError, error.localizedDescription)
+        }
     }
 }
 
@@ -361,101 +542,215 @@ private struct BackupSettingsView: View {
 // MARK: - 关于
 
 private struct AboutSettingsView: View {
+    private let updater = UpdateChecker.shared
+
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
+        ScrollView {
+            VStack(spacing: 16) {
+                // App 图标：新版图标自带 squircle 底板（PNG 透明背景）。
+                Image(nsImage: AppIconFactory.makeAppIcon())
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 82, height: 82)
+                    .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+                    .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+                    .padding(.top, 18)
 
-            // App 图标：新版图标自带 squircle 底板（PNG 透明背景）。
-            // 放大 + 圆角裁剪，裁掉图标四周的透明留白，避免露出底板色
-            Image(nsImage: AppIconFactory.makeAppIcon())
-                .resizable()
-                .scaledToFill()
-                .frame(width: 88, height: 88)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-
-            VStack(spacing: 4) {
-                Text("CopyNote")
-                    .font(.system(size: 20, weight: .bold))
-                Text(AppStrings.Settings.appDesc)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 4) {
-                Text(AppStrings.Settings.version)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                Text("1.7.0")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Color.primary.opacity(0.06)))
-
-            Spacer()
-
-            VStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    Image(systemName: "swift")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                    Text("SwiftUI + AppKit · SwiftPM")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                }
-                Text("© 2026 CopyNote · MIT License")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.quaternary)
-            }
-
-            Divider()
-                .frame(width: 240)
-
-            // 开发者信息
-            VStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    Image(systemName: "person.crop.circle")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Text("demario1201-creator")
-                        .font(.system(size: 11, weight: .medium))
+                VStack(spacing: 4) {
+                    Text("CopyNote")
+                        .font(.system(size: 20, weight: .bold))
+                    Text(AppStrings.Settings.appDesc)
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
-                HStack(spacing: 5) {
-                    Image(systemName: "link")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                    Link("github.com/demario1201-creator/CopyNote",
-                         destination: URL(string: "https://github.com/demario1201-creator/CopyNote")!)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+
+                HStack(spacing: 8) {
+                    HStack(spacing: 4) {
+                        Text(AppStrings.Settings.version)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                        Text(AppVersion.current)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.primary.opacity(0.06)))
+
+                    Button {
+                        updater.checkForUpdates()
+                    } label: {
+                        Label(AppStrings.Update.checkButton, systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(updater.state == .checking)
                 }
+
+                updateStatusView
+
+                VStack(spacing: 6) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "swift")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                        Text("SwiftUI + AppKit · SwiftPM")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text("© 2026 CopyNote · MIT License")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.quaternary)
+                }
+
+                Divider()
+                    .frame(width: 240)
+
+                // 开发者信息
+                VStack(spacing: 6) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text("demario1201-creator")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 5) {
+                        Image(systemName: "link")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                        Link("github.com/demario1201-creator/CopyNote",
+                             destination: URL(string: "https://github.com/demario1201-creator/CopyNote")!)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                Divider()
+                    .frame(width: 200)
+
+                // 重启 / 退出 按钮
+                HStack(spacing: 12) {
+                    Button { restartApp() } label: {
+                        Label(AppStrings.Settings.restartApp, systemImage: "arrow.clockwise")
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+
+                    Button(role: .destructive) { quitApp() } label: {
+                        Label(AppStrings.Settings.quitApp, systemImage: "power")
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                }
+                .padding(.bottom, 18)
             }
-
-            Divider()
-                .frame(width: 200)
-
-            // 重启 / 退出 按钮
-            HStack(spacing: 12) {
-                Button { restartApp() } label: {
-                    Label(AppStrings.Settings.restartApp, systemImage: "arrow.clockwise")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-
-                Button(role: .destructive) { quitApp() } label: {
-                    Label(AppStrings.Settings.quitApp, systemImage: "power")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-            }
-            .padding(.bottom, 20)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var updateStatusView: some View {
+        switch updater.state {
+        case .idle:
+            EmptyView()
+
+        case .checking:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(AppStrings.Update.checking)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+
+        case .upToDate(let current):
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.system(size: 12))
+                Text("\(AppStrings.Update.upToDate) (v\(current))")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.green.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.green.opacity(0.22), lineWidth: 0.6))
+
+        case .updateAvailable(let release):
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(Color.accentColor)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(String(format: AppStrings.Update.availableTitle, release.tagName))
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                }
+                if !release.notes.isEmpty {
+                    Text(release.notes)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack(spacing: 8) {
+                    Button {
+                        NSWorkspace.shared.open(release.preferredDownloadURL)
+                    } label: {
+                        Label(AppStrings.Update.downloadUpdate, systemImage: "arrow.down.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button {
+                        NSWorkspace.shared.open(release.releaseURL)
+                    } label: {
+                        Text(AppStrings.Update.viewRelease)
+                            .font(.system(size: 11))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 420, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.accentColor.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.accentColor.opacity(0.28), lineWidth: 0.7))
+
+        case .failed(let message):
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.system(size: 11.5))
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                Button(AppStrings.Update.retry) {
+                    updater.checkForUpdates()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: 420)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.25), lineWidth: 0.6))
+        }
     }
 
     private func restartApp() {

@@ -1,17 +1,18 @@
 import SwiftUI
 import AppKit
 
-/// 便签编辑器：色卡选择器 + 纸张背景 + 标题/内容 + 标签；实时回写 store。
+/// 便签编辑器：色卡选择器 + 纸张背景 + 标题/内容 + 标签；
+/// 编辑期间仅修改本地草稿，点击「保存」才写入 store，点击「取消」直接放弃未保存修改。
 /// F1：支持 Markdown 预览切换。
 struct NoteEditorView: View {
     @Binding var note: Note
     @Environment(NoteStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var newTagText = ""
     @State private var showPreview = false  // F1：编辑 vs 预览
-    /// 防抖保存：onChange 后延迟写入 store，避免每次击键都序列化 + 写盘
-    @State private var saveTask: Task<Void, Never>?
-    /// 是否为新建便签（取消时如果为空则删除）
+    /// 是否为新建便签（取消时直接丢弃）
     var isNewNote: Bool = false
     /// 保存成功后回调（携带最终便签），供主列表选中并滚动到该便签
     var onSaved: ((Note) -> Void)? = nil
@@ -32,6 +33,7 @@ struct NoteEditorView: View {
             }
             .padding(14)
             .background(paperBackground)
+            .animation(reduceMotion ? .easeInOut(duration: 0.12) : .easeInOut(duration: 0.25), value: note.colorHex)
             Divider().opacity(0.4)
             footer
         }
@@ -39,15 +41,6 @@ struct NoteEditorView: View {
         .background(Color(nsColor: NSColor.windowBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 18, x: 0, y: 6)
-        .onChange(of: note) { _, newNote in
-            // 防抖保存：取消上一次延迟写入，1s 后再写入 store
-            saveTask?.cancel()
-            saveTask = Task {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                store.update(newNote)
-            }
-        }
     }
 
     // MARK: - 顶部标题栏
@@ -119,14 +112,17 @@ struct NoteEditorView: View {
     private var colorPickerRow: some View {
         HStack(spacing: 6) {
             ForEach(NoteColorTheme.allCases) { t in
+                let isCurrent = (theme.id == t.id)
                 Button {
-                    note.colorHex = (t == .default) ? "" : t.toHex
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.12) : .spring(response: 0.26, dampingFraction: 0.78)) {
+                        note.colorHex = (t == .default) ? "" : t.toHex
+                    }
                 } label: {
                     ZStack {
                         Circle()
                             .fill(t.swatch)
                             .frame(width: 22, height: 22)
-                        if theme.id == t.id {
+                        if isCurrent {
                             Circle()
                                 .stroke(t.swatchStroke, lineWidth: 2)
                                 .frame(width: 26, height: 26)
@@ -140,6 +136,7 @@ struct NoteEditorView: View {
                         }
                     }
                     .frame(width: 28, height: 28)
+                    .scaleEffect(!reduceMotion && isCurrent ? 1.06 : 1.0)
                 }
                 .buttonStyle(.plain)
                 .help(t.name)
@@ -152,15 +149,15 @@ struct NoteEditorView: View {
 
     private var contentEditor: some View {
         ZStack {
-            // 背景纸张（始终保留）
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            // 背景纸张（亮/暗模式自适应 + 切色丝滑渐变）
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(
-                    LinearGradient(colors: [theme.paperPrimary, theme.paperSecondary],
+                    LinearGradient(colors: theme.paperGradientColors(for: colorScheme),
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(theme.swatchStroke.opacity(theme == .default ? 0.12 : 0.35),
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(theme.swatchStroke.opacity(theme == .default ? (colorScheme == .dark ? 0.16 : 0.12) : 0.35),
                                 lineWidth: 0.8)
                 )
             if showPreview {
@@ -299,10 +296,8 @@ struct NoteEditorView: View {
     private var paperBackground: some View {
         RoundedRectangle(cornerRadius: 0)
             .fill(
-                LinearGradient(colors: [
-                    theme.paperPrimary.opacity(0.6),
-                    theme.paperSecondary.opacity(0.5)
-                ], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: theme.editorBackdropColors(for: colorScheme),
+                               startPoint: .top, endPoint: .bottom)
             )
     }
 
@@ -320,17 +315,13 @@ struct NoteEditorView: View {
 
     // MARK: - 保存 / 取消
 
-    /// 取消：新建 → 直接丢弃（未插入 store）；编辑 → flush 待写入变更后关闭
+    /// 取消：直接放弃本地草稿修改并关闭，不污染 store
     private func cancelEdit() {
-        saveTask?.cancel()
-        // 编辑模式下 flush 最后一次变更（防抖窗口内未写入的内容不丢失）
-        if !isNewNote { store.update(note) }
         dismiss()
     }
 
     /// 保存：空便签不保存（新建则丢弃，编辑则删除）；非空则插入或更新
     private func saveAndDismiss() {
-        saveTask?.cancel()
         let trimmedTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedContent = note.content.trimmingCharacters(in: .whitespacesAndNewlines)
         let savedNote: Note?
@@ -371,7 +362,7 @@ private struct TagWithRemove: View {
         .tagCapsuleStyle(hovered ? .selected : .normal)
         .scaleEffect(hovered ? 1.03 : 1)
         .onHover { h in withAnimation(.easeInOut(duration: 0.12)) { hovered = h } }
-        .help("移除标签 \(tag)")
+        .help("\(AppStrings.App.removeTag) \(tag)")
     }
 }
 

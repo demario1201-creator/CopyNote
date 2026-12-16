@@ -28,11 +28,15 @@ final class MiniContainerView: NSView {
     /// dragBar(~12) + padding top(8) + icon(15) ≈ 35，留余量到 40，避免盖住色点。
     private let dragStripHeight: CGFloat = 40
 
-    /// 是否位于可拖动条带：rest 态（宽<100）整条顶部；peek 态左栏（<57.5）顶部。
+    /// 是否位于可拖动条带：rest 态（宽<100）整条顶部；
+    /// peek 态按停靠边缘镜像：贴右边缘时色点栏在右侧，贴左边缘时色点栏在左侧。
     /// 其余区域（色点、便签行、计数）保留给 SwiftUI 手势（复制 / 展开）。
     private func isInDragRegion(_ point: NSPoint) -> Bool {
         let topStrip = point.y >= bounds.height - dragStripHeight
         if bounds.width < 100 { return topStrip }
+        if coordinator?.lastSnap?.edge == .right {
+            return point.x >= bounds.width - 57.5 && topStrip
+        }
         return point.x < 57.5 && topStrip
     }
 

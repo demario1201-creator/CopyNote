@@ -15,7 +15,10 @@ struct CopyNoteApp: App {
             Button(AppStrings.App.hideToMiniBar) { appDelegate.coordinator.hideToMini() }
             Divider()
             Button(AppStrings.App.hotkeySettings) {
-                AppDelegate.shared?.showSettings()
+                AppDelegate.shared?.showSettings(tab: .hotkey)
+            }
+            Button(AppStrings.App.checkForUpdates) {
+                AppDelegate.shared?.showSettings(tab: .about, checkUpdates: true)
             }
             Divider()
             Button(AppStrings.App.importJSON) {

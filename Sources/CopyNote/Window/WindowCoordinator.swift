@@ -1,10 +1,16 @@
 import AppKit
 import SwiftUI
 
+extension Notification.Name {
+    static let mainWindowDidExpand = Notification.Name("CopyNote.mainWindowDidExpand")
+}
+
 /// 窗口协调器：拥有主窗口与迷你面板，负责置顶、隐藏为悬浮条、边缘吸附、悬停窥视。
 /// 亦是主窗口的 NSWindowDelegate（关闭主窗口 → 进入迷你模式）。
 final class WindowCoordinator: NSObject {
     let store: NoteStore
+    let stateStore: WindowStateStore
+    let miniState = MiniBarPresentationState()
 
     private(set) var mainWindow: NSWindow!
     private(set) var miniPanel: NSPanel!
@@ -25,8 +31,9 @@ final class WindowCoordinator: NSObject {
 
     private let miniSize = NSSize(width: 56, height: 220)
 
-    init(store: NoteStore) {
+    init(store: NoteStore, stateStore: WindowStateStore = .shared) {
         self.store = store
+        self.stateStore = stateStore
         super.init()
         // 监听 MiniBarView 侧边区域点击通知 → expand()
         NotificationCenter.default.addObserver(
@@ -48,24 +55,42 @@ final class WindowCoordinator: NSObject {
     }
 
     func setupWindows() {
+        // 恢复置顶状态与主窗口几何位置
+        isPinned = stateStore.isPinned
+        let defaultRect = NSRect(x: 0, y: 0, width: 420, height: 520)
+        let restoredFrame: NSRect? = stateStore.loadMainWindowFrame().map { saved in
+            WindowStateStore.validatedFrame(
+                saved,
+                availableVisibleFrames: NSScreen.screens.map(\.visibleFrame),
+                fallbackVisibleFrame: (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame,
+                minSize: CGSize(width: 400, height: 400)
+            )
+        }
+
         // 主窗口
-        let mainRect = NSRect(x: 0, y: 0, width: 420, height: 520)
-        let main = NSWindow(contentRect: mainRect,
+        let main = NSWindow(contentRect: restoredFrame ?? defaultRect,
                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                             backing: .buffered, defer: false)
         main.title = "CopyNote"
         main.titlebarAppearsTransparent = true
         main.titleVisibility = .hidden
         main.isReleasedWhenClosed = false
+        main.level = isPinned ? .floating : .normal
         main.contentView = NSHostingView(
             rootView: MainNoteListView(
-                onTogglePin: { [weak self] in self?.togglePin() },
+                initialPinned: isPinned,
+                onSetPin: { [weak self] pinned in self?.setPinned(pinned) },
                 onHide: { [weak self] in self?.hideToMini() }
             ).environment(store)
         )
         main.delegate = self
         main.minSize = NSSize(width: 400, height: 400)
-        main.center()
+        if let restoredFrame {
+            main.setFrame(restoredFrame, display: false)
+        } else {
+            main.center()
+        }
+        savedMainFrame = main.frame
         self.mainWindow = main
 
         // 迷你面板
@@ -82,7 +107,11 @@ final class WindowCoordinator: NSObject {
         panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
         panel.hasShadow = true
-        let container = MiniContainerView(rootView: AnyView(MiniBarView().environment(store)))
+        let container = MiniContainerView(rootView: AnyView(
+            MiniBarView()
+                .environment(store)
+                .environment(miniState)
+        ))
         container.coordinator = self
         panel.contentView = container
         self.miniContainer = container
@@ -96,8 +125,13 @@ final class WindowCoordinator: NSObject {
     // MARK: - Main window actions
 
     func togglePin() {
-        isPinned.toggle()
-        mainWindow.level = isPinned ? .floating : .normal
+        setPinned(!isPinned)
+    }
+
+    func setPinned(_ pinned: Bool) {
+        isPinned = pinned
+        stateStore.isPinned = pinned
+        mainWindow?.level = isPinned ? .floating : .normal
     }
 
     // A1：主 → 迷你：主窗口 alpha + frame 同步 morph 至 miniPanel restFrame 再切过去
@@ -111,6 +145,7 @@ final class WindowCoordinator: NSObject {
         let currentMainFrame = main.frame
         if currentMainFrame.width >= 200 && currentMainFrame.height >= 200 {
             savedMainFrame = currentMainFrame
+            stateStore.saveMainWindowFrame(currentMainFrame)
         }
 
         // 计算休息态的 miniPanel rest frame
@@ -121,15 +156,11 @@ final class WindowCoordinator: NSObject {
             isAnimatingMini = false
             return
         }
-        let snap: SnapResult
-        if let last = lastSnap {
-            snap = EdgeSnapService.reframe(last, visibleFrame: vf,
-                                           width: miniSize.width, height: miniSize.height)
-        } else {
-            snap = EdgeSnapService.defaultSnap(visibleFrame: vf,
-                                               width: miniSize.width, height: miniSize.height)
-        }
+        let snap = resolveMiniSnap(forVisibleFrame: vf)
         lastSnap = snap
+        miniState.edge = snap.edge
+        miniState.isPeeking = false
+        stateStore.saveMiniPosition(edge: snap.edge, y: snap.restFrame.minY)
         isPeeking = false
 
         // 用快照替换 contentView，避免 morph 期间 SwiftUI 实时重排造成内容挤压闪烁
@@ -170,6 +201,7 @@ final class WindowCoordinator: NSObject {
         if isMini {
             isAnimatingMini = true
             isPeeking = false
+            miniState.isPeeking = false
             let main = mainWindow!
             // 直接用迷你条当前实际 frame 作为 morph 起点，避免 snap 缓存值与实际位置错位
             let fromMini = miniPanel.frame
@@ -212,13 +244,16 @@ final class WindowCoordinator: NSObject {
                 main.contentView = originalContentView
                 self.isMini = false
                 self.isAnimatingMini = false
+                main.makeKeyAndOrderFront(nil)
+                NotificationCenter.default.post(name: .mainWindowDidExpand, object: nil)
             })
         } else {
             // 非迷你态展开：刷新 savedMainFrame
             let f = mainWindow.frame
             if f.width >= 200 && f.height >= 200 { savedMainFrame = f }
-            mainWindow.orderFront(nil)
+            mainWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            NotificationCenter.default.post(name: .mainWindowDidExpand, object: nil)
         }
     }
 
@@ -283,18 +318,28 @@ final class WindowCoordinator: NSObject {
 
     // MARK: - Mini panel geometry
 
+    /// 按优先级计算迷你条停靠位置：内存缓存 lastSnap → 持久化位置 → 默认右边缘居中。
+    private func resolveMiniSnap(forVisibleFrame vf: CGRect) -> SnapResult {
+        if let last = lastSnap {
+            return EdgeSnapService.reframe(last, visibleFrame: vf,
+                                           width: miniSize.width, height: miniSize.height)
+        }
+        if let saved = stateStore.loadMiniPosition() {
+            return EdgeSnapService.frames(for: saved.edge, y: saved.y, visibleFrame: vf,
+                                          height: miniSize.height, restWidth: miniSize.width)
+        }
+        return EdgeSnapService.defaultSnap(visibleFrame: vf,
+                                           width: miniSize.width, height: miniSize.height)
+    }
+
     private func showMiniPanel() {
         let screen = mainWindow.screen ?? NSScreen.main ?? NSScreen.screens.first
         guard let vf = screen?.visibleFrame else { return }
-        let snap: SnapResult
-        if let last = lastSnap {
-            snap = EdgeSnapService.reframe(last, visibleFrame: vf,
-                                           width: miniSize.width, height: miniSize.height)
-        } else {
-            snap = EdgeSnapService.defaultSnap(visibleFrame: vf,
-                                               width: miniSize.width, height: miniSize.height)
-        }
+        let snap = resolveMiniSnap(forVisibleFrame: vf)
         lastSnap = snap
+        miniState.edge = snap.edge
+        miniState.isPeeking = false
+        stateStore.saveMiniPosition(edge: snap.edge, y: snap.restFrame.minY)
         isPeeking = false
         miniPanel.setFrame(snap.restFrame, display: true)
         miniPanel.orderFrontRegardless()
@@ -304,12 +349,14 @@ final class WindowCoordinator: NSObject {
         // Bug #1 防抖：动画进行中/对齐canonical中不再触发peek（防止反复抽动）
         guard isMini, !isPeeking, !isAnimatingMini, !isAligningCanonical, let snap = lastSnap else { return }
         isPeeking = true
+        miniState.isPeeking = true
         animatePeek(snap.peekFrame)
     }
 
     func peekOut() {
         guard isMini, isPeeking, !isAnimatingMini, !isAligningCanonical, let snap = lastSnap else { return }
         isPeeking = false
+        miniState.isPeeking = false
         animatePeek(snap.restFrame)
     }
 
@@ -348,6 +395,8 @@ final class WindowCoordinator: NSObject {
                                           height: frame.height, restWidth: miniSize.width)
         }
         lastSnap = snap
+        miniState.edge = snap.edge
+        stateStore.saveMiniPosition(edge: snap.edge, y: snap.restFrame.minY)
         let canonical = isPeeking ? snap.peekFrame : snap.restFrame
         if animate {
             animateSnap(canonical, settleBounce: isSettle)
@@ -382,7 +431,9 @@ final class WindowCoordinator: NSObject {
                     self.miniPanel.setFrame(canonical, display: true)
                 }
             }
-            if settleBounce { self.pulseShadow(on: self.miniPanel) }
+            if settleBounce {
+                self.miniState.snapPulseCount += 1
+            }
         })
     }
 
@@ -409,53 +460,39 @@ final class WindowCoordinator: NSObject {
         })
     }
 
-    @available(*, deprecated, message: "use animateSnap / animatePeek instead")
-    private func animateFrame(_ target: CGRect) { animatePeek(target) }
-
-    /// A5：吸附到位后的「轻弹闪光」——极短暂加重阴影再回落。
-    private func pulseShadow(on window: NSWindow?) {
-        guard let window = window else { return }
-        let originalHasShadow = window.hasShadow
-        window.hasShadow = true
-        // 设置阴影变化（setShadowHalo 不可用 → 通过临时透明/恢复来做）
-        let a: CGFloat = window.alphaValue
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.06
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            window.animator().alphaValue = max(0.6, a - 0.15)
-        }, completionHandler: {
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.18
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                window.animator().alphaValue = a
-            }, completionHandler: {
-                window.hasShadow = originalHasShadow
-            })
-        })
-    }
-
     /// 显示器参数变化时按既有 snap 重新夹取；若屏幕丢失则回退到主屏默认吸附。
     func reflowOnScreenChange() {
         guard isMini else { return }
         let current = miniPanel?.screen ?? NSScreen.main ?? NSScreen.screens.first
         guard let screen = current else { return }
         let vf = screen.visibleFrame
-        if let snap = lastSnap {
-            let reframed = EdgeSnapService.reframe(snap, visibleFrame: vf,
-                                                    width: miniSize.width, height: miniSize.height)
-            lastSnap = reframed
-            let canonical = isPeeking ? reframed.peekFrame : reframed.restFrame
-            miniPanel.setFrame(canonical, display: true)
-        } else {
-            let snap = EdgeSnapService.defaultSnap(visibleFrame: vf,
-                                                   width: miniSize.width, height: miniSize.height)
-            lastSnap = snap
-            miniPanel.setFrame(snap.restFrame, display: true)
-        }
+        let snap = resolveMiniSnap(forVisibleFrame: vf)
+        lastSnap = snap
+        miniState.edge = snap.edge
+        stateStore.saveMiniPosition(edge: snap.edge, y: snap.restFrame.minY)
+        let canonical = isPeeking ? snap.peekFrame : snap.restFrame
+        miniPanel.setFrame(canonical, display: true)
     }
 }
 
 extension WindowCoordinator: NSWindowDelegate {
+    func windowDidMove(_ notification: Notification) {
+        persistMainWindowFrameIfValid(notification)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        persistMainWindowFrameIfValid(notification)
+    }
+
+    private func persistMainWindowFrameIfValid(_ notification: Notification) {
+        guard !isMini, !isAnimatingMini,
+              let w = notification.object as? NSWindow, w === mainWindow else { return }
+        let f = w.frame
+        guard f.width >= 200, f.height >= 200 else { return }
+        savedMainFrame = f
+        stateStore.saveMainWindowFrame(f)
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow, w === mainWindow else { return }
         // 关闭主窗口（红点）→ 进入迷你模式而非退出
