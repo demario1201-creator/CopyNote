@@ -1,607 +1,1728 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CopyNote — 轻若鸿毛的 macOS 便签</title>
-<meta name="description" content="原生 SwiftUI 打造的 macOS 菜单栏便签，单击即复制，即取即用。">
+<title>CopyNote 2.0 — 轻若鸿毛的 macOS 原生便签</title>
+<meta name="description" content="CopyNote 2.0：原生 SwiftUI + AppKit 打造的 macOS 菜单栏便签。Spotlight 式键盘流、按边镜像迷你悬浮条、暗黑玻璃质感，~1.1 MB 双架构零依赖。">
 <link rel="icon" href="copynote-icon.png" type="image/png">
 <style>
+/* ========== Theme Tokens (Dark Default + Light Mode) ========== */
+:root {
+  --bg: #0c0d0f;
+  --bg-elevated: #131519;
+  --surface: rgba(255, 255, 255, 0.042);
+  --surface-strong: rgba(255, 255, 255, 0.075);
+  --surface-solid: #16181d;
+  --glass: rgba(22, 24, 29, 0.72);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-bright: rgba(255, 255, 255, 0.18);
+  --text: #f4f3ef;
+  --text-secondary: #a1a5ae;
+  --text-muted: #6c707a;
+  --accent: #4fd1bc;
+  --accent-strong: #2ea895;
+  --accent-dim: rgba(79, 209, 188, 0.14);
+  --accent-glow: rgba(79, 209, 188, 0.34);
+  --warm: #e8c38e;
+  --warm-dim: rgba(232, 195, 142, 0.14);
+  --green: #34d399;
+  --green-dim: rgba(52, 211, 153, 0.16);
+  --shadow-lg: 0 32px 90px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.34);
+  --dot-grid: rgba(255, 255, 255, 0.045);
+  --kbd-bg: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.04));
+  --kbd-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --radius-xl: 24px;
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --max-w: 1080px;
+}
+
+html[data-theme="light"] {
+  --bg: #f8f6f1;
+  --bg-elevated: #ffffff;
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-strong: rgba(255, 255, 255, 0.96);
+  --surface-solid: #ffffff;
+  --glass: rgba(252, 250, 246, 0.82);
+  --border: rgba(28, 25, 23, 0.09);
+  --border-bright: rgba(28, 25, 23, 0.18);
+  --text: #1c1917;
+  --text-secondary: #57534e;
+  --text-muted: #8a837b;
+  --accent: #1e9684;
+  --accent-strong: #157a6b;
+  --accent-dim: rgba(30, 150, 132, 0.12);
+  --accent-glow: rgba(30, 150, 132, 0.24);
+  --warm: #b98245;
+  --warm-dim: rgba(185, 130, 69, 0.13);
+  --green: #10b981;
+  --green-dim: rgba(16, 185, 129, 0.14);
+  --shadow-lg: 0 32px 80px rgba(28, 25, 23, 0.12), 0 0 0 1px rgba(28, 25, 23, 0.06);
+  --shadow-card: 0 10px 30px rgba(28, 25, 23, 0.06);
+  --dot-grid: rgba(28, 25, 23, 0.055);
+  --kbd-bg: linear-gradient(180deg, #ffffff, #f0ede7);
+  --kbd-shadow: 0 2px 0 rgba(28, 25, 23, 0.14), inset 0 1px 0 #ffffff;
+}
+
 /* ========== Reset & Base ========== */
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#0a0a0a;--bg2:#111;--surface:#161616;--surface2:#1e1e1e;
-  --border:rgba(255,255,255,.08);--border-hover:rgba(255,255,255,.16);
-  --text:#f5f5f5;--text-secondary:#a0a0a0;--text-muted:#666;
-  --accent:#2dd4bf;--accent-dim:rgba(45,212,191,.15);--accent-glow:rgba(45,212,191,.3);
-  --radius:16px;--max-w:920px;
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; font-size: 16px; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  overflow-x: hidden;
+  transition: background-color 0.35s ease, color 0.35s ease;
 }
-html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;font-size:16px}
-body{
-  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Helvetica Neue',sans-serif;
-  background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden;
-}
-a{color:inherit;text-decoration:none}
-img{max-width:100%;display:block}
-::selection{background:var(--accent);color:var(--bg)}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+img { max-width: 100%; display: block; }
+::selection { background: var(--accent); color: #091311; }
 
-/* ========== Layout ========== */
-.container{max-width:var(--max-w);margin:0 auto;padding:0 24px}
-.section{padding:120px 0;position:relative}
+.container { max-width: var(--max-w); margin: 0 auto; padding: 0 24px; position: relative; z-index: 2; }
 
-/* ========== Nav ========== */
-nav{
-  position:fixed;top:0;left:0;right:0;z-index:100;
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
-  background:rgba(10,10,10,.72);border-bottom:1px solid var(--border);
-  transition:border-color .3s;
+/* ========== Ambient Background & Scroll Progress ========== */
+.scroll-progress {
+  position: fixed; top: 0; left: 0; height: 2px; width: 0%; z-index: 200;
+  background: linear-gradient(90deg, var(--accent), var(--warm));
+  box-shadow: 0 0 12px var(--accent-glow);
 }
-nav .container{display:flex;align-items:center;justify-content:space-between;height:60px}
-.nav-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
-.nav-brand img{width:28px;height:28px;border-radius:7px}
-.nav-links{display:flex;align-items:center;gap:28px}
-.nav-links a{font-size:14px;color:var(--text-secondary);transition:color .2s}
-.nav-links a:hover{color:var(--text)}
-.nav-cta{
-  font-size:13px;font-weight:500;padding:7px 16px;border-radius:8px;
-  background:var(--accent);color:#0a0a0a;transition:transform .2s,box-shadow .2s;
+
+.ambient {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
 }
-.nav-cta:hover{transform:translateY(-1px);box-shadow:0 0 24px var(--accent-glow)}
-@media(max-width:640px){.nav-links{display:none}}
+.ambient::before {
+  content: '';
+  position: absolute; inset: 0;
+  background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 18%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 18%, #000 35%, transparent 100%);
+}
+.orb {
+  position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.42;
+  will-change: transform;
+}
+.orb-1 {
+  width: 560px; height: 560px; top: -180px; left: 12%;
+  background: radial-gradient(circle, rgba(79, 209, 188, 0.36), transparent 70%);
+  animation: driftA 16s ease-in-out infinite alternate;
+}
+.orb-2 {
+  width: 520px; height: 520px; top: -120px; right: 8%;
+  background: radial-gradient(circle, rgba(232, 195, 142, 0.28), transparent 70%);
+  animation: driftB 20s ease-in-out infinite alternate;
+}
+.orb-3 {
+  width: 440px; height: 440px; bottom: 8%; left: 36%;
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.16), transparent 70%);
+  animation: driftA 22s ease-in-out infinite alternate-reverse;
+}
+html[data-theme="light"] .orb { opacity: 0.34; }
+
+@keyframes driftA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(48px, 36px, 0) scale(1.08); }
+}
+@keyframes driftB {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-44px, 42px, 0) scale(1.06); }
+}
+
+/* ========== Navigation ========== */
+nav {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  width: min(calc(100% - 32px), var(--max-w));
+  z-index: 120;
+  border-radius: 16px;
+  background: var(--glass);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.22);
+  transition: border-color 0.3s, box-shadow 0.3s, background-color 0.35s;
+}
+nav.scrolled {
+  border-color: var(--border-bright);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.34);
+}
+.nav-inner {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 56px; padding: 0 16px 0 18px;
+}
+.nav-brand {
+  display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; letter-spacing: -0.01em;
+}
+.nav-brand img {
+  width: 28px; height: 28px; border-radius: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.nav-version {
+  font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px;
+  background: var(--accent-dim); color: var(--accent);
+  font-family: 'SF Mono', Menlo, monospace;
+}
+.nav-links { display: flex; align-items: center; gap: 26px; }
+.nav-links a {
+  font-size: 13.5px; color: var(--text-secondary); transition: color 0.2s; font-weight: 500;
+}
+.nav-links a:hover { color: var(--text); }
+.nav-actions { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-secondary);
+  transition: border-color 0.2s, color 0.2s, transform 0.2s, background 0.2s;
+}
+.icon-btn:hover { border-color: var(--border-bright); color: var(--text); transform: translateY(-1px); }
+.nav-cta {
+  font-size: 13px; font-weight: 600; padding: 7px 15px; border-radius: 10px;
+  background: var(--accent); color: #081513;
+  transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
+}
+.nav-cta:hover { transform: translateY(-1px); box-shadow: 0 6px 24px var(--accent-glow); filter: brightness(1.06); }
+@media (max-width: 760px) { .nav-links { display: none; } }
 
 /* ========== Hero ========== */
-.hero{text-align:center;padding:160px 0 100px;position:relative}
-.hero::before{
-  content:'';position:absolute;top:-200px;left:50%;transform:translateX(-50%);
-  width:600px;height:600px;border-radius:50%;
-  background:radial-gradient(circle,rgba(45,212,191,.12) 0%,transparent 70%);
-  pointer-events:none;
+.hero {
+  padding: 108px 0 32px; text-align: center; position: relative;
 }
-.hero-icon{
-  width:120px;height:120px;border-radius:28px;margin:0 auto 40px;
-  box-shadow:0 0 0 1px var(--border),0 20px 60px rgba(0,0,0,.5);
-  transition:transform .4s cubic-bezier(.4,0,.2,1);
+.hero-stagger > * {
+  opacity: 0; transform: translateY(20px);
+  animation: heroRise 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.hero-icon:hover{transform:scale(1.04) rotate(-2deg)}
-.hero h1{
-  font-size:clamp(36px,5vw,56px);font-weight:800;letter-spacing:-.03em;
-  margin-bottom:20px;line-height:1.1;
-}
-.hero h1 .gradient{
-  background:linear-gradient(135deg,var(--accent) 0%,#7dd3fc 100%);
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-}
-.hero-sub{
-  font-size:clamp(17px,2vw,20px);color:var(--text-secondary);
-  max-width:560px;margin:0 auto 40px;line-height:1.5;
-}
-.hero-badges{
-  display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:48px;
-}
-.badge{
-  font-size:12px;font-weight:500;padding:5px 12px;border-radius:6px;
-  background:var(--surface);border:1px solid var(--border);color:var(--text-secondary);
-  transition:border-color .2s,color .2s;
-}
-.badge:hover{border-color:var(--border-hover);color:var(--text)}
-.hero-cta{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
-.btn{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:14px;font-weight:600;padding:12px 24px;border-radius:10px;
-  transition:transform .2s,box-shadow .2s,background .2s;cursor:pointer;border:none;
-}
-.btn-primary{background:var(--accent);color:#0a0a0a}
-.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 32px var(--accent-glow)}
-.btn-secondary{background:var(--surface);color:var(--text);border:1px solid var(--border)}
-.btn-secondary:hover{border-color:var(--border-hover);background:var(--surface2)}
+.hero-stagger > *:nth-child(1) { animation-delay: 0.04s; }
+.hero-stagger > *:nth-child(2) { animation-delay: 0.12s; }
+.hero-stagger > *:nth-child(3) { animation-delay: 0.20s; }
+.hero-stagger > *:nth-child(4) { animation-delay: 0.28s; }
+.hero-stagger > *:nth-child(5) { animation-delay: 0.36s; }
+.hero-stagger > *:nth-child(6) { animation-delay: 0.46s; }
 
-/* ========== Section Header ========== */
-.sec-header{text-align:center;margin-bottom:64px}
-.sec-header h2{
-  font-size:clamp(28px,4vw,40px);font-weight:700;letter-spacing:-.02em;margin-bottom:16px;
-}
-.sec-header p{font-size:17px;color:var(--text-secondary);max-width:560px;margin:0 auto}
-.sec-header .accent{color:var(--accent)}
-
-/* ========== Quote Block ========== */
-.quote-block{
-  text-align:center;max-width:680px;margin:0 auto 80px;padding:32px;
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  position:relative;
-}
-.quote-block::before{
-  content:'"';position:absolute;top:-20px;left:30px;font-size:80px;
-  color:var(--accent);opacity:.15;font-family:Georgia,serif;
-}
-.quote-block p{font-size:18px;line-height:1.7;color:var(--text)}
-
-/* ========== Feature Grid ========== */
-.feature-grid{
-  display:grid;grid-template-columns:repeat(2,1fr);gap:16px;
-}
-@media(max-width:640px){.feature-grid{grid-template-columns:1fr}}
-.feature-card{
-  padding:32px 28px;background:var(--surface);border:1px solid var(--border);
-  border-radius:var(--radius);transition:border-color .3s,transform .3s;
-}
-.feature-card:hover{border-color:var(--border-hover);transform:translateY(-2px)}
-.feature-icon{font-size:28px;margin-bottom:16px;display:block}
-.feature-card h3{font-size:18px;font-weight:600;margin-bottom:8px}
-.feature-card p{font-size:14px;color:var(--text-secondary);line-height:1.6}
-
-/* ========== Feature Strip (alternating) ========== */
-.strip{display:flex;flex-direction:column;gap:80px}
-.strip-item{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
-.strip-item:nth-child(even){direction:rtl}
-.strip-item:nth-child(even)>*{direction:ltr}
-@media(max-width:768px){.strip-item{grid-template-columns:1fr!important;direction:ltr!important}}
-.strip-text h3{font-size:24px;font-weight:700;margin-bottom:16px;letter-spacing:-.01em}
-.strip-text p{font-size:16px;color:var(--text-secondary);line-height:1.7;margin-bottom:16px}
-.strip-text ul{list-style:none;padding:0}
-.strip-text li{font-size:14px;color:var(--text-secondary);padding:4px 0;padding-left:20px;position:relative}
-.strip-text li::before{content:'';position:absolute;left:0;top:12px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
-.strip-visual{
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  padding:24px;min-height:280px;display:flex;align-items:center;justify-content:center;
-  position:relative;overflow:hidden;
+@keyframes heroRise {
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* ========== Mini Bar Mockup ========== */
-.mini-bar-mock{
-  width:56px;border-radius:14px;background:rgba(255,255,255,.06);
-  border:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:8px;
+.hero-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--border);
+  font-size: 12.5px; color: var(--text-secondary); font-weight: 500;
+  margin-bottom: 24px;
+  backdrop-filter: blur(12px);
 }
-.mini-bar-mock .dot{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.15)}
-.mini-bar-mock .dot.c1{background:#fbbf24}
-.mini-bar-mock .dot.c2{background:#34d399}
-.mini-bar-mock .dot.c3{background:#60a5fa}
-.mini-bar-mock .dot.c4{background:#f472b6}
-.mini-bar-mock .count{font-size:10px;color:var(--text-muted);margin-top:4px}
-
-/* ========== Note Card Mockup ========== */
-.note-mock{width:100%;display:flex;flex-direction:column;gap:8px}
-.note-item{
-  padding:12px 16px;background:var(--surface2);border:1px solid var(--border);
-  border-radius:10px;display:flex;align-items:center;gap:12px;transition:border-color .2s;
+.live-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 0 var(--accent-glow);
+  animation: pulseDot 2.2s infinite;
 }
-.note-item:hover{border-color:var(--accent)}
-.note-item .nc-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
-.note-item .nc-title{font-size:13px;font-weight:500}
-.note-item .nc-meta{font-size:11px;color:var(--text-muted);margin-left:auto}
-.note-item.flash{border-color:var(--accent);background:var(--accent-dim)}
-
-/* ========== Terminal Block ========== */
-.terminal{
-  background:#0d0d0d;border:1px solid var(--border);border-radius:12px;
-  overflow:hidden;font-family:'SF Mono',Menlo,Monaco,Consolas,monospace;
+@keyframes pulseDot {
+  0% { box-shadow: 0 0 0 0 var(--accent-glow); }
+  70% { box-shadow: 0 0 0 9px rgba(79, 209, 188, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(79, 209, 188, 0); }
 }
-.terminal-bar{
-  display:flex;align-items:center;gap:8px;padding:10px 16px;
-  border-bottom:1px solid var(--border);background:rgba(255,255,255,.03);
+
+.hero-icon-wrap {
+  width: 82px; height: 82px; margin: 0 auto 18px; position: relative;
 }
-.terminal-bar .dots{display:flex;gap:6px}
-.terminal-bar .dots span{width:12px;height:12px;border-radius:50%}
-.terminal-bar .dots span:nth-child(1){background:#ff5f57}
-.terminal-bar .dots span:nth-child(2){background:#febc2e}
-.terminal-bar .dots span:nth-child(3){background:#28c840}
-.terminal-bar .label{font-size:12px;color:var(--text-muted);margin-left:8px}
-.terminal-body{padding:20px 24px;font-size:13px;line-height:1.8}
-.terminal-body .prompt{color:var(--accent)}
-.terminal-body .cmd{color:var(--text)}
-.terminal-body .out{color:var(--text-muted)}
-.terminal-body .comment{color:#555}
-
-/* ========== Shortcuts Table ========== */
-.shortcuts{
-  border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;
+.hero-icon-wrap::before {
+  content: ''; position: absolute; inset: -14px; border-radius: 34px;
+  background: radial-gradient(circle, var(--warm-dim), var(--accent-dim), transparent 72%);
+  filter: blur(18px); z-index: -1;
 }
-.shortcuts table{width:100%;border-collapse:collapse;font-size:14px}
-.shortcuts th{
-  text-align:left;padding:14px 20px;background:var(--surface);
-  font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em;
-  color:var(--text-secondary);border-bottom:1px solid var(--border);
+.hero-icon {
+  width: 82px; height: 82px; border-radius: 20px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-bright);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.shortcuts td{padding:14px 20px;border-bottom:1px solid var(--border);color:var(--text-secondary)}
-.shortcuts td:first-child{font-family:'SF Mono',Menlo,monospace;color:var(--accent);font-weight:500}
-.shortcuts tr:last-child td{border-bottom:none}
-.shortcuts tr:hover td{background:rgba(255,255,255,.02)}
+.hero-icon:hover { transform: scale(1.06) rotate(-3deg); }
 
-/* ========== CTA Section ========== */
-.cta-section{text-align:center;padding:120px 0}
-.cta-section h2{font-size:clamp(28px,4vw,40px);font-weight:700;margin-bottom:16px;letter-spacing:-.02em}
-.cta-section p{font-size:17px;color:var(--text-secondary);margin-bottom:40px}
+.hero h1 {
+  font-size: clamp(38px, 5.8vw, 66px);
+  font-weight: 800; letter-spacing: -0.035em; line-height: 1.08;
+  margin-bottom: 20px;
+}
+.gradient-shimmer {
+  background: linear-gradient(110deg, var(--accent) 0%, #8ef0df 38%, var(--warm) 70%, var(--accent) 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: textShine 6s linear infinite;
+}
+@keyframes textShine {
+  to { background-position: 220% center; }
+}
 
-/* ========== Footer ========== */
-footer{border-top:1px solid var(--border);padding:48px 0}
-footer .container{display:flex;flex-direction:column;align-items:center;gap:24px}
-footer .links{display:flex;gap:32px;flex-wrap:wrap;justify-content:center}
-footer .links a{font-size:14px;color:var(--text-secondary);transition:color .2s}
-footer .links a:hover{color:var(--accent)}
-footer .copy{font-size:13px;color:var(--text-muted)}
+.hero-sub {
+  font-size: clamp(16px, 2vw, 19px); color: var(--text-secondary);
+  max-width: 610px; margin: 0 auto 32px; line-height: 1.65;
+}
 
-/* ========== Animations ========== */
-@keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
-.reveal{opacity:0;transform:translateY(24px);transition:opacity .6s ease-out,transform .6s ease-out}
-.reveal.visible{opacity:1;transform:translateY(0)}
+.hero-cta {
+  display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px;
+}
+.btn {
+  position: relative; overflow: hidden;
+  display: inline-flex; align-items: center; gap: 9px;
+  font-size: 14.5px; font-weight: 600; padding: 13px 24px; border-radius: 12px;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s, border-color 0.22s, background 0.22s;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  color: #071412;
+  box-shadow: 0 10px 30px -6px var(--accent-glow);
+}
+.btn-primary::after {
+  content: ''; position: absolute; top: 0; left: -120%; width: 60%; height: 100%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  transition: left 0.65s ease;
+}
+.btn-primary:hover::after { left: 140%; }
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 16px 38px -6px var(--accent-glow); }
 
-/* ========== Flash animation for note mockup ========== */
-@keyframes flashPulse{0%{border-color:var(--border);background:var(--surface2)}30%{border-color:var(--accent);background:var(--accent-dim)}100%{border-color:var(--border);background:var(--surface2)}}
+.btn-secondary {
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+.btn-secondary:hover {
+  transform: translateY(-2px); border-color: var(--border-bright); background: var(--surface-strong);
+}
+.hero-meta {
+  font-size: 12.5px; color: var(--text-muted);
+  display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+}
+.hero-meta span { display: inline-flex; align-items: center; gap: 5px; }
 
-/* ========== Responsive quick-start grid ========== */
-@media(max-width:768px){.quick-start-grid{grid-template-columns:1fr!important}}
+/* ========== Interactive macOS Stage (Hero Centerpiece) ========== */
+.stage-section { padding: 14px 0 80px; }
+.stage-shell {
+  position: relative;
+  border-radius: 26px;
+  border: 1px solid rgba(79, 209, 188, 0.28);
+  background:
+    radial-gradient(circle at 16% 20%, rgba(79, 209, 188, 0.24), transparent 44%),
+    radial-gradient(circle at 86% 78%, rgba(232, 195, 142, 0.20), transparent 46%),
+    radial-gradient(circle at 52% 110%, rgba(96, 165, 250, 0.14), transparent 50%),
+    linear-gradient(180deg, #171a21 0%, #101217 100%);
+  box-shadow: 0 36px 96px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 60px -18px rgba(79, 209, 188, 0.25);
+  overflow: hidden;
+  opacity: 0; transform: translateY(22px);
+  animation: heroRise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.48s forwards;
+}
+html[data-theme="light"] .stage-shell {
+  border-color: rgba(30, 150, 132, 0.24);
+  background:
+    radial-gradient(circle at 16% 20%, rgba(30, 150, 132, 0.16), transparent 44%),
+    radial-gradient(circle at 86% 78%, rgba(185, 130, 69, 0.16), transparent 46%),
+    linear-gradient(180deg, #f3efe7 0%, #eae4d8 100%);
+  box-shadow: var(--shadow-lg);
+}
 
+/* Stage Top Bar (Simulated macOS Menu Bar + Demo Controls) */
+.stage-menubar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.22);
+  flex-wrap: wrap;
+}
+html[data-theme="light"] .stage-menubar { background: rgba(28, 25, 23, 0.035); }
+.stage-steps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.step-chip {
+  font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 99px;
+  border: 1px solid var(--border); color: var(--text-secondary);
+  background: var(--surface);
+  transition: all 0.28s ease;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.step-chip.active {
+  border-color: var(--accent); color: var(--accent); background: var(--accent-dim);
+  box-shadow: 0 0 18px rgba(79, 209, 188, 0.18);
+}
+.stage-controls { display: flex; align-items: center; gap: 8px; }
+.stage-btn {
+  font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary);
+  transition: all 0.2s; display: inline-flex; align-items: center; gap: 5px;
+}
+.stage-btn:hover { border-color: var(--border-bright); color: var(--text); }
+.stage-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+
+/* Stage Desktop Canvas */
+.stage-canvas {
+  position: relative;
+  min-height: 460px;
+  padding: 32px 24px 62px;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+
+.stage-canvas.is-collapsed .stage-desktop-hint {
+  opacity: 1; transform: translate(-50%, -50%) scale(1);
+}
+.stage-desktop-hint {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%) scale(0.96);
+  opacity: 0; pointer-events: none;
+  text-align: center;
+  transition: opacity 0.4s ease 0.12s, transform 0.4s ease 0.12s;
+}
+.stage-desktop-hint .hint-title {
+  font-size: 15px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;
+}
+.stage-desktop-hint .hint-sub {
+  font-size: 12.5px; color: var(--text-muted);
+}
+
+/* Main App Window Mockup */
+.app-window {
+  width: min(440px, 100%);
+  border-radius: 18px;
+  background: var(--glass);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid var(--border-bright);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease, filter 0.38s ease;
+  transform-origin: center right;
+}
+.stage-canvas.is-collapsed .app-window {
+  transform: translate3d(170px, 0, 0) scale(0.22, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  filter: blur(4px);
+}
+.stage-canvas.edge-left .app-window { transform-origin: center left; }
+.stage-canvas.edge-left.is-collapsed .app-window {
+  transform: translate3d(-170px, 0, 0) scale(0.22, 0.45);
+}
+
+.win-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px 8px;
+}
+.traffic { display: flex; gap: 7px; align-items: center; }
+.traffic span { width: 11px; height: 11px; border-radius: 50%; }
+.traffic span:nth-child(1) { background: #ff5f57; }
+.traffic span:nth-child(2) { background: #febc2e; }
+.traffic span:nth-child(3) { background: #28c840; }
+.win-title {
+  display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+}
+.win-tools { display: flex; gap: 6px; }
+.win-tool-btn {
+  width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-secondary); border: 1px solid transparent; transition: all 0.18s;
+}
+.win-tool-btn:hover { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+.win-search-wrap { padding: 4px 12px 10px; border-bottom: 1px solid var(--border); }
+.win-search {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 11px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.win-search:focus-within, .win-search.focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+.win-search input {
+  width: 100%; border: none; outline: none; background: transparent;
+  color: var(--text); font-size: 13px;
+}
+.win-search input::placeholder { color: var(--text-muted); }
+.win-kbd-hint {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 10.5px; color: var(--text-muted);
+  padding: 2px 6px; border-radius: 5px; background: var(--surface-strong); flex-shrink: 0;
+}
+
+.win-list {
+  padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px;
+  min-height: 256px;
+}
+.demo-note {
+  position: relative;
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+.demo-note:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-bright);
+  background: var(--surface-strong);
+}
+.demo-note.selected {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  box-shadow: 0 8px 22px -8px var(--accent-glow);
+}
+.demo-note.copied {
+  border-color: var(--green);
+  background: var(--green-dim);
+  animation: cardPulse 0.55s ease;
+}
+@keyframes cardPulse {
+  0% { transform: scale(0.985); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5); }
+  50% { transform: scale(1.012); box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+.note-bar { width: 3.5px; height: 38px; border-radius: 99px; flex-shrink: 0; margin-top: 2px; }
+.note-body { flex: 1; min-width: 0; text-align: left; }
+.note-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.note-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-star { color: #f59e0b; font-size: 11px; }
+.note-content {
+  font-size: 11.5px; color: var(--text-secondary); font-family: 'SF Mono', Menlo, monospace;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.note-tags { display: flex; gap: 5px; margin-top: 5px; }
+.note-tag {
+  font-size: 10px; padding: 1px 6px; border-radius: 99px;
+  background: var(--accent-dim); color: var(--accent); font-weight: 500;
+}
+.copied-pill {
+  position: absolute; right: 10px; top: 10px;
+  font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 99px;
+  background: var(--green); color: #052017;
+  display: inline-flex; align-items: center; gap: 4px;
+  opacity: 0; transform: translateX(10px) scale(0.9);
+  transition: opacity 0.2s, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.demo-note.copied .copied-pill { opacity: 1; transform: translateX(0) scale(1); }
+
+/* Floating Mini Bar (Mirrors Left/Right Edge + Smooth Peek!) */
+.mini-dock {
+  position: absolute; top: 50%; right: 0;
+  transform: translateY(-50%);
+  z-index: 12;
+  display: flex; align-items: stretch; justify-content: flex-end;
+  height: 236px;
+  width: 58px;
+  border-radius: 16px 0 0 16px;
+  background: rgba(28, 32, 40, 0.86);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: none;
+  box-shadow: -12px 16px 44px rgba(0, 0, 0, 0.5), 0 0 28px -8px rgba(79, 209, 188, 0.28);
+  overflow: hidden;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s, box-shadow 0.25s;
+}
+html[data-theme="light"] .mini-dock {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(28, 25, 23, 0.16);
+  box-shadow: -10px 14px 36px rgba(28, 25, 23, 0.14);
+}
+.mini-dock.peek, .mini-dock:hover { width: 226px; }
+.mini-dock.snap-glow {
+  border-color: var(--accent);
+  box-shadow: -8px 0 32px var(--accent-glow), inset 0 0 0 1px var(--accent);
+}
+.stage-canvas.edge-left .mini-dock {
+  right: auto; left: 0;
+  border-radius: 0 16px 16px 0;
+  border-right: 1px solid var(--border-bright);
+  border-left: none;
+  flex-direction: row-reverse;
+  box-shadow: 12px 16px 44px rgba(0, 0, 0, 0.42);
+}
+
+.mini-peek-list {
+  width: 168px; flex-shrink: 0;
+  padding: 10px 8px;
+  display: flex; flex-direction: column; gap: 4px;
+  opacity: 0; transform: translateX(12px);
+  transition: opacity 0.26s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  border-right: 1px solid var(--border);
+}
+.stage-canvas.edge-left .mini-peek-list {
+  transform: translateX(-12px);
+  border-right: none; border-left: 1px solid var(--border);
+}
+.mini-dock.peek .mini-peek-list, .mini-dock:hover .mini-peek-list {
+  opacity: 1; transform: translateX(0);
+}
+.mini-peek-row {
+  padding: 7px 8px; border-radius: 8px; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: 7px;
+  transition: background 0.16s, transform 0.16s;
+  position: relative;
+}
+.mini-peek-row:hover { background: var(--surface-strong); }
+.mini-peek-row.flash { background: var(--green-dim); transform: scale(0.98); }
+.mini-peek-row .m-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.mini-peek-row .m-txt { min-width: 0; flex: 1; }
+.mini-peek-row .m-t { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-peek-row .m-s { font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-peek-row .m-ok {
+  position: absolute; right: 6px; font-size: 9.5px; font-weight: 700;
+  padding: 1px 6px; border-radius: 99px; background: var(--green); color: #052017;
+  opacity: 0; transition: opacity 0.18s;
+}
+.mini-peek-row.flash .m-ok { opacity: 1; }
+
+.mini-sidebar {
+  width: 58px; flex-shrink: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 11px 0;
+  cursor: pointer;
+}
+.drag-dots { display: flex; gap: 4px; }
+.drag-dots span { width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted); }
+.mini-swatches { display: flex; flex-direction: column; gap: 7px; align-items: center; }
+.swatch-dot {
+  width: 15px; height: 15px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s;
+  position: relative;
+}
+.swatch-dot:hover { transform: scale(1.22); box-shadow: 0 0 0 3px var(--surface-strong); }
+.swatch-dot.flash { transform: scale(1.26); box-shadow: 0 0 0 3px var(--green); }
+.mini-count {
+  font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+  background: var(--accent-dim); color: var(--accent);
+  font-family: 'SF Mono', Menlo, monospace;
+}
+
+/* Clipboard Live Toast inside Stage */
+.clipboard-toast {
+  position: absolute; bottom: 16px; left: 50%;
+  transform: translateX(-50%) translateY(14px);
+  opacity: 0;
+  padding: 8px 15px; border-radius: 99px;
+  background: var(--surface-solid); border: 1px solid var(--green);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 20px var(--green-dim);
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 500;
+  transition: opacity 0.25s, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none; z-index: 20; max-width: calc(100% - 32px);
+}
+.clipboard-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.clipboard-toast code {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 11.5px; color: var(--accent);
+  max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+@media (max-width: 680px) {
+  .mini-dock { height: 204px; width: 48px; }
+  .mini-dock.peek, .mini-dock:hover { width: 200px; }
+  .mini-peek-list { width: 152px; }
+  .mini-sidebar { width: 48px; }
+}
+
+/* ========== Section Headers ========== */
+.section { padding: 88px 0; position: relative; }
+.sec-header { text-align: center; margin-bottom: 52px; }
+.sec-eyebrow {
+  display: inline-block; font-size: 12px; font-weight: 650; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--accent); margin-bottom: 10px;
+}
+.sec-header h2 {
+  font-size: clamp(28px, 4.2vw, 44px); font-weight: 800; letter-spacing: -0.025em;
+  line-height: 1.15; margin-bottom: 14px;
+}
+.sec-header p { font-size: 16.5px; color: var(--text-secondary); max-width: 560px; margin: 0 auto; }
+
+/* ========== Bento Grid (No Orphan Gaps + Cursor Spotlight) ========== */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 18px;
+}
+.bento-card {
+  position: relative; overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 28px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s;
+}
+.bento-card::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--accent-dim), transparent 65%);
+  transition: opacity 0.3s ease;
+}
+.bento-card:hover { transform: translateY(-3px); border-color: var(--border-bright); }
+.bento-card:hover::before { opacity: 1; }
+
+.span-7 { grid-column: span 7; }
+.span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; }
+.span-4 { grid-column: span 4; }
+@media (max-width: 860px) {
+  .span-7, .span-5, .span-6, .span-4 { grid-column: span 12; }
+}
+
+.bento-icon {
+  width: 40px; height: 40px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-dim); color: var(--accent);
+  border: 1px solid rgba(79, 209, 188, 0.22);
+  margin-bottom: 14px;
+}
+.bento-card h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.015em; margin-bottom: 8px; }
+.bento-card p { font-size: 14.5px; color: var(--text-secondary); line-height: 1.65; }
+
+/* Bento Visual 1: Animated Keyboard Flow */
+.kbd-flow {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 18px; border-radius: 14px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.kbd-node { display: flex; flex-direction: column; align-items: center; gap: 7px; flex: 1; min-width: 84px; }
+.kbd-node span { font-size: 11.5px; color: var(--text-muted); }
+.kbd-arrow { color: var(--text-muted); font-size: 14px; }
+kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 34px; height: 32px; padding: 0 10px; border-radius: 8px;
+  font-family: 'SF Mono', Menlo, monospace; font-size: 12.5px; font-weight: 600;
+  color: var(--text);
+  background: var(--kbd-bg);
+  border: 1px solid var(--border-bright);
+  box-shadow: var(--kbd-shadow);
+  transition: transform 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.kbd-node.lit kbd {
+  transform: translateY(2px);
+  border-color: var(--accent); color: var(--accent);
+  box-shadow: 0 0 20px var(--accent-glow);
+}
+
+/* Bento Visual 2: Interactive Paper Swatch Card */
+.swatch-playground {
+  padding: 16px; border-radius: 14px;
+  border: 1px solid var(--border);
+  transition: background 0.45s ease, border-color 0.45s ease;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(251, 191, 36, 0.04));
+}
+.swatch-bar { display: flex; gap: 9px; margin-bottom: 12px; }
+.paper-swatch {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid transparent; transition: transform 0.2s, border-color 0.2s;
+}
+.paper-swatch:hover { transform: scale(1.15); }
+.paper-swatch.active { border-color: var(--text); transform: scale(1.16); }
+.swatch-preview-line { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.swatch-preview-sub { font-size: 12px; color: var(--text-secondary); }
+
+/* Bento Visual 3: Edge Mirror Pill */
+.mirror-box {
+  position: relative; height: 140px; border-radius: 14px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  overflow: hidden; display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 12px;
+}
+.mirror-mini {
+  position: absolute; top: 14px;
+  height: 76px; width: 142px; border-radius: 12px;
+  background: var(--surface-strong); border: 1px solid var(--accent);
+  box-shadow: 0 0 24px var(--accent-dim);
+  display: flex; overflow: hidden;
+  transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), right 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mirror-mini.right { right: 12px; flex-direction: row; }
+.mirror-mini.left { left: 12px; flex-direction: row-reverse; }
+.mirror-mini .mm-list {
+  flex: 1; padding: 10px 8px; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+}
+.mirror-mini .mm-line { height: 6px; border-radius: 99px; background: var(--text-muted); opacity: 0.45; }
+.mirror-mini .mm-line:first-child { width: 80%; background: var(--accent); opacity: 0.85; }
+.mirror-mini .mm-rail {
+  width: 28px; border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+}
+.mirror-mini.left .mm-rail { border-left: none; border-right: 1px solid var(--border); }
+.mirror-mini .mm-rail i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+.mirror-toggle {
+  position: relative; z-index: 2; font-size: 11.5px; font-weight: 600;
+  padding: 5px 12px; border-radius: 99px;
+  background: var(--surface); border: 1px solid var(--border-bright);
+  color: var(--text-secondary); transition: all 0.2s;
+}
+.mirror-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Feature Mini Tags */
+.mini-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.mini-tag {
+  font-size: 12px; padding: 5px 11px; border-radius: 99px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  color: var(--text-secondary); font-weight: 500;
+}
+
+/* ========== Metrics Strip (Trust Numbers) ========== */
+.metrics-band {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
+  padding: 36px 28px; border-radius: var(--radius-xl);
+  background: linear-gradient(135deg, var(--surface-strong), var(--surface));
+  border: 1px solid var(--border);
+  text-align: center;
+}
+@media (max-width: 680px) { .metrics-band { grid-template-columns: 1fr; gap: 28px; } }
+.metric-val {
+  font-size: clamp(32px, 4.5vw, 48px); font-weight: 800; letter-spacing: -0.03em;
+  background: linear-gradient(135deg, var(--text), var(--accent));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  line-height: 1.1; margin-bottom: 6px;
+}
+.metric-label { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+.metric-sub { font-size: 12.5px; color: var(--text-muted); }
+
+/* ========== Shortcuts Grid (Grouped Keycaps) ========== */
+.shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 760px) { .shortcuts-grid { grid-template-columns: 1fr; } }
+.shortcut-panel {
+  border-radius: var(--radius-xl); background: var(--surface);
+  border: 1px solid var(--border); padding: 24px;
+}
+.shortcut-panel h3 {
+  font-size: 15px; font-weight: 700; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 8px; color: var(--text);
+}
+.shortcut-list { display: flex; flex-direction: column; gap: 10px; }
+.shortcut-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; border-radius: 11px; background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.shortcut-row .desc { font-size: 13.5px; color: var(--text-secondary); }
+.shortcut-keys { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.shortcut-keys .key-sep { color: var(--text-muted); font-size: 12px; margin: 0 3px; }
+.shortcut-keys kbd { height: 26px; min-width: 26px; font-size: 11.5px; padding: 0 7px; }
+
+/* ========== Install & Terminal (With One-Click Copy) ========== */
+.install-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 820px) { .install-grid { grid-template-columns: 1fr; } }
+.install-card {
+  border-radius: var(--radius-xl); background: var(--surface);
+  border: 1px solid var(--border); padding: 26px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.install-card h3 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.install-badge {
+  font-size: 11px; padding: 2px 8px; border-radius: 99px;
+  background: var(--accent-dim); color: var(--accent); font-weight: 600;
+}
+.terminal {
+  background: #0b0d10; color: #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px; overflow: hidden;
+  font-family: 'SF Mono', Menlo, Monaco, Consolas, monospace;
+}
+.terminal-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+.terminal-label { font-size: 11.5px; color: #8c929d; }
+.copy-cmd-btn {
+  font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07); color: #d1d5db;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: all 0.2s; display: inline-flex; align-items: center; gap: 5px;
+}
+.copy-cmd-btn:hover { border-color: #4fd1bc; color: #4fd1bc; }
+.copy-cmd-btn.done { background: rgba(52, 211, 153, 0.18); border-color: #34d399; color: #34d399; }
+.terminal-body { padding: 14px 16px; font-size: 12.5px; line-height: 1.8; overflow-x: auto; }
+.terminal-body .p { color: #4fd1bc; user-select: none; }
+.terminal-body .c { color: #6b7280; }
+.gatekeeper-tip {
+  font-size: 13px; color: var(--text-secondary);
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 14px; line-height: 1.6;
+}
+.gatekeeper-tip summary { cursor: pointer; font-weight: 600; color: var(--text); }
+.gatekeeper-tip p { margin-top: 8px; }
+
+/* ========== Final CTA & Footer ========== */
+.cta-box {
+  position: relative; overflow: hidden; text-align: center;
+  padding: 72px 28px; border-radius: 28px;
+  background:
+    radial-gradient(circle at 50% 0%, var(--accent-dim), transparent 64%),
+    var(--surface);
+  border: 1px solid var(--border-bright);
+}
+.cta-box h2 { font-size: clamp(28px, 4.2vw, 44px); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 12px; }
+.cta-box p { font-size: 16.5px; color: var(--text-secondary); margin-bottom: 30px; }
+
+footer {
+  border-top: 1px solid var(--border); padding: 44px 0 56px; margin-top: 32px;
+}
+.footer-inner {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+}
+.footer-left { display: flex; align-items: center; gap: 12px; }
+.footer-left img { width: 32px; height: 32px; border-radius: 8px; }
+.footer-copy { font-size: 13px; color: var(--text-muted); }
+.footer-links { display: flex; gap: 24px; flex-wrap: wrap; }
+.footer-links a { font-size: 13.5px; color: var(--text-secondary); transition: color 0.2s; }
+.footer-links a:hover { color: var(--accent); }
+
+/* ========== Scroll Reveal ========== */
+.reveal {
+  opacity: 0; transform: translateY(24px);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+/* ========== Reduced Motion ========== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal, .hero-stagger > * { opacity: 1 !important; transform: none !important; }
+}
 </style>
 </head>
 <body>
 
-<!-- ========== Nav ========== -->
-<nav>
-  <div class="container">
+<div class="scroll-progress" id="scrollProgress"></div>
+
+<div class="ambient" aria-hidden="true">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- ========== Floating Nav ========== -->
+<nav id="topNav">
+  <div class="nav-inner">
     <a href="#" class="nav-brand">
       <img src="copynote-icon.png" alt="CopyNote">
       <span>CopyNote</span>
+      <span class="nav-version">v2.0</span>
     </a>
     <div class="nav-links">
-      <a href="#features">功能</a>
-      <a href="#minibar">迷你条</a>
-      <a href="#start">快速开始</a>
-      <a href="#shortcuts">快捷键</a>
+      <a href="#playground">交互体验</a>
+      <a href="#highlights">2.0 亮点</a>
+      <a href="#shortcuts">键盘流</a>
+      <a href="#install">安装</a>
     </div>
-    <a href="https://github.com/demario1201-creator/CopyNote/releases" class="nav-cta">下载</a>
+    <div class="nav-actions">
+      <button class="icon-btn" id="themeToggle" title="切换亮色 / 暗黑外观" aria-label="切换亮色 / 暗黑外观">
+        <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+        </svg>
+      </button>
+      <a href="https://github.com/demario1201-creator/CopyNote/releases/download/v2.0.0/CopyNote.zip" class="nav-cta">下载 v2.0</a>
+    </div>
   </div>
 </nav>
 
 <!-- ========== Hero ========== -->
 <section class="hero">
-  <div class="container">
-    <img src="copynote-icon.png" alt="CopyNote" class="hero-icon">
-    <h1>把「复制」压缩成<br><span class="gradient">一次点击</span></h1>
-    <p class="hero-sub">原生 SwiftUI 打造的 macOS 菜单栏便签。轻若鸿毛，即取即用，数据只在本机。</p>
-    <div class="hero-badges">
-      <span class="badge">macOS 14+</span>
-      <span class="badge">Swift 5.9+</span>
-      <span class="badge">SwiftUI + AppKit</span>
-      <span class="badge">MIT License</span>
-      <span class="badge">零依赖</span>
+  <div class="container hero-stagger">
+    <div class="hero-icon-wrap">
+      <img src="copynote-icon.png" alt="CopyNote" class="hero-icon">
     </div>
+    <div class="hero-pill">
+      <span class="live-dot"></span>
+      <span>CopyNote 2.0 现已发布 · Apple Silicon &amp; Intel 通用包</span>
+    </div>
+    <h1>把复制，压缩成<br><span class="gradient-shimmer">一次点击，或一次回车</span></h1>
+    <p class="hero-sub">轻若鸿毛的 macOS 原生菜单栏便签。Spotlight 式键盘流、按边镜像悬浮条、亮暗双模式玻璃质感，全部浓缩在约 1.1 MB 纯原生应用里。</p>
     <div class="hero-cta">
-      <a href="https://github.com/demario1201-creator/CopyNote/releases" class="btn btn-primary">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        下载 Release
+      <a href="https://github.com/demario1201-creator/CopyNote/releases/download/v2.0.0/CopyNote.zip" class="btn btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        下载 CopyNote 2.0
       </a>
       <a href="https://github.com/demario1201-creator/CopyNote" class="btn btn-secondary">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.61-5.475 5.91.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-        查看源码
+        查看 GitHub 源码
       </a>
     </div>
-  </div>
-</section>
-
-<!-- ========== Quote / Value Prop ========== -->
-<section class="section" style="padding-top:40px">
-  <div class="container">
-    <div class="quote-block reveal">
-      <p>别的便签要「打开 App → 翻找 → 选中 → 复制」。<br>CopyNote 把这一切压缩成 <strong style="color:var(--accent)">一次点击</strong>。</p>
+    <div class="hero-meta">
+      <span>macOS 14.0+</span>
+      <span>·</span>
+      <span>双架构通用包 ~1.1 MB</span>
+      <span>·</span>
+      <span>纯本地零追踪</span>
+      <span>·</span>
+      <span>MIT 开源</span>
     </div>
   </div>
 </section>
 
-<!-- ========== Features Grid ========== -->
-<section class="section" id="features" style="padding-top:40px">
+<!-- ========== Interactive macOS Desktop Stage ========== -->
+<section class="stage-section" id="playground">
   <div class="container">
-    <div class="sec-header reveal">
-      <h2>快，是它的<span class="accent">本能</span></h2>
-      <p>从菜单栏到剪贴板，全程不打开窗口</p>
-    </div>
-    <div class="feature-grid">
-      <div class="feature-card reveal">
-        <span class="feature-icon">🖱️</span>
-        <h3>单击即复制</h3>
-        <p>点击任意便签或色卡圆点，内容直入剪贴板，绿色闪光反馈。无需选中、无需 Ctrl+C。</p>
+    <div class="stage-shell">
+      <div class="stage-menubar">
+        <div class="stage-steps">
+          <span class="step-chip active" data-step="1">① ⌥⌘N 唤出即搜</span>
+          <span class="step-chip" data-step="2">② ↵ 一秒复制</span>
+          <span class="step-chip" data-step="3">③ 悬停镜像悬浮条</span>
+        </div>
+        <div class="stage-controls">
+          <button class="stage-btn" id="toggleCollapseBtn">收起为悬浮条</button>
+          <button class="stage-btn" id="toggleEdgeBtn">切至左边缘</button>
+          <button class="stage-btn" id="replayDemoBtn">重播演示</button>
+        </div>
       </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">🫧</span>
-        <h3>迷你悬浮条</h3>
-        <p>窗口收成屏幕边缘一条彩标。悬停预览、滚动翻页、点击即取，全程不展开窗口。</p>
-      </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">🖐️</span>
-        <h3>自由拖动</h3>
-        <p>按住迷你条顶部拖拽点，移到屏幕任意位置；松开自动吸附到最近边缘，高度随你选。</p>
-      </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">🎨</span>
-        <h3>色卡直达</h3>
-        <p>圆点即「最近颜色」，点击复制最近内容；右键菜单，同色便签任你挑。同色合并不重复。</p>
-      </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">⌨️</span>
-        <h3>全局热键</h3>
-        <p>⌥ ⌘ N 任意应用唤出 / 收起，7 个动作全部可自定义、冲突自动提示。</p>
-      </div>
-    </div>
-  </div>
-</section>
 
-<!-- ========== Feature Strips (alternating) ========== -->
-<section class="section" id="minibar" style="padding-top:80px">
-  <div class="container">
-
-    <!-- Strip 1: Mini Bar -->
-    <div class="strip-item reveal" style="margin-bottom:80px">
-      <div class="strip-text">
-        <h3>悬停即看，点击即取</h3>
-        <p>把窗口收成屏幕边缘一条彩标。需要时悬停展开，不需要时悄然退回。想放哪就拖到哪。</p>
-        <ul>
-          <li>rest 状态仅 56px，一条色标</li>
-          <li>悬停 morph 为 peek 面板，可滚动浏览</li>
-          <li>色点点击复制，右键同色菜单</li>
-          <li>置顶便签优先显示</li>
-          <li>按住顶部拖拽点，移到任意位置，松开自动吸附边缘</li>
-        </ul>
-      </div>
-      <div class="strip-visual">
-        <div class="mini-bar-mock">
-          <div style="display:flex;gap:4px">
-            <span style="width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.35)"></span>
-            <span style="width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.35)"></span>
+      <div class="stage-canvas" id="stageCanvas">
+        <div class="stage-desktop-hint">
+          <div class="hint-title">主窗口已收起，绝不遮挡你的工作区</div>
+          <div class="hint-sub">悬停屏幕边缘彩标即可浏览复制 · 点击色点直拷 · 按 ⌥⌘N 随时展开</div>
+        </div>
+        <!-- Main Window -->
+        <div class="app-window" id="demoWindow">
+          <div class="win-header">
+            <div class="traffic"><span></span><span></span><span></span></div>
+            <div class="win-title">CopyNote</div>
+            <div class="win-tools">
+              <button class="win-tool-btn" id="winHideBtn" title="收起为迷你悬浮条">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+              </button>
+            </div>
           </div>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent)"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-          <div class="dot c1"></div>
-          <div class="dot c2"></div>
-          <div class="dot c3"></div>
-          <div class="dot c4"></div>
-          <div class="count">12</div>
+          <div class="win-search-wrap">
+            <div class="win-search" id="demoSearchBox">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" id="demoSearchInput" placeholder="试着输入 ssh / api，或按 ↑↓ 和回车…" autocomplete="off">
+              <span class="win-kbd-hint">↵</span>
+            </div>
+          </div>
+          <div class="win-list" id="demoNoteList"></div>
+        </div>
+
+        <!-- Floating Edge-Mirrored Mini Bar -->
+        <div class="mini-dock" id="demoMiniDock">
+          <div class="mini-peek-list" id="miniPeekList"></div>
+          <div class="mini-sidebar" id="miniSidebar" title="点击展开主窗口">
+            <div class="drag-dots"><span></span><span></span></div>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent)"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            <div class="mini-swatches" id="miniSwatches"></div>
+            <div class="mini-count">4</div>
+          </div>
+        </div>
+
+        <!-- Live Clipboard Feedback -->
+        <div class="clipboard-toast" id="clipboardToast">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color:var(--green);flex-shrink:0"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>已写入剪贴板：</span>
+          <code id="clipboardToastVal"></code>
         </div>
       </div>
     </div>
-
-    <!-- Strip 2: Click to Copy -->
-    <div class="strip-item reveal" style="margin-bottom:80px">
-      <div class="strip-text">
-        <h3>复制，从来不该是三步</h3>
-        <p>选中 → Ctrl+C → 粘贴。这个流程在 CopyNote 里不存在。点一下，结束。</p>
-        <ul>
-          <li>主列表点击便签行 = 复制</li>
-          <li>迷你条色点点击 = 复制</li>
-          <li>绿色闪光 + scale 反馈</li>
-          <li>复制历史最近 10 条自动留档</li>
-        </ul>
-      </div>
-      <div class="strip-visual">
-        <div class="note-mock">
-          <div class="note-item" id="note1">
-            <div class="nc-dot" style="background:#fbbf24"></div>
-            <span class="nc-title">API 密钥</span>
-            <span class="nc-meta">⌘ ↵</span>
-          </div>
-          <div class="note-item flash" id="note2">
-            <div class="nc-dot" style="background:#34d399"></div>
-            <span class="nc-title">服务器地址</span>
-            <span class="nc-meta" style="color:var(--accent)">✓ 已复制</span>
-          </div>
-          <div class="note-item" id="note3">
-            <div class="nc-dot" style="background:#60a5fa"></div>
-            <span class="nc-title">SSH 端口</span>
-            <span class="nc-meta">⌘ ↵</span>
-          </div>
-          <div class="note-item" id="note4">
-            <div class="nc-dot" style="background:#f472b6"></div>
-            <span class="nc-title">数据库连接串</span>
-            <span class="nc-meta">⌘ ↵</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Strip 3: Privacy -->
-    <div class="strip-item reveal">
-      <div class="strip-text">
-        <h3>数据只在本机</h3>
-        <p>零上传、零账号、零追踪。SwiftUI + AppKit 本尊，没有 Electron，没有第三方运行时。</p>
-        <ul>
-          <li>纯本地 JSON 持久化</li>
-          <li>每日自动备份，7 天快照轮换</li>
-          <li>手动备份 / 一键恢复</li>
-          <li>简体中文 / English 双语切换</li>
-        </ul>
-      </div>
-      <div class="strip-visual">
-        <div style="text-align:center;padding:20px">
-          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--accent);margin-bottom:16px"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-          <p style="font-size:14px;color:var(--text-secondary);line-height:1.6">
-            数据从未离开你的 Mac<br>
-            <span style="color:var(--text-muted);font-size:12px">Local JSON · No Cloud · No Telemetry</span>
-          </p>
-        </div>
-      </div>
-    </div>
-
   </div>
 </section>
 
-<!-- ========== More Features ========== -->
-<section class="section" style="padding-top:40px">
+<!-- ========== Bento Grid Highlights ========== -->
+<section class="section" id="highlights">
   <div class="container">
     <div class="sec-header reveal">
-      <h2>越用越<span class="accent">顺手</span></h2>
-      <p>不止快，还好用</p>
+      <span class="sec-eyebrow">What's New in 2.0</span>
+      <h2>每一步交互，都为「零摩擦」打磨</h2>
+      <p>不只是便签，而是嵌在 macOS 边缘的高频文本直达引擎。</p>
     </div>
-    <div class="feature-grid">
-      <div class="feature-card reveal">
-        <span class="feature-icon">📝</span>
-        <h3>Markdown 渲染</h3>
-        <p>标题 / 粗体 / 链接 / 行内代码开箱即用，编辑实时预览。</p>
+
+    <div class="bento-grid">
+      <!-- Card 1: Spotlight Keyboard Flow -->
+      <div class="bento-card span-7 reveal">
+        <div>
+          <div class="bento-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+          </div>
+          <h3>Spotlight 式键盘流，手不离键盘</h3>
+          <p>任意应用按下 ⌥⌘N 唤出主窗并自动聚焦搜索，盲打多词筛选，↑/↓ 选条，回车复制后自动收起回到原工作窗口。原生识别中文输入法组字态，绝不抢选词回车。</p>
+        </div>
+        <div class="kbd-flow" id="kbdFlowAnim">
+          <div class="kbd-node lit"><kbd>⌥⌘N</kbd><span>唤出聚焦</span></div>
+          <span class="kbd-arrow">→</span>
+          <div class="kbd-node"><kbd>ssh</kbd><span>盲打过滤</span></div>
+          <span class="kbd-arrow">→</span>
+          <div class="kbd-node"><kbd>↓</kbd><span>选中目标</span></div>
+          <span class="kbd-arrow">→</span>
+          <div class="kbd-node"><kbd>↵</kbd><span>复制并收起</span></div>
+        </div>
       </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">👁️</span>
-        <h3>悬停预览</h3>
-        <p>主列表鼠标移到便签正文，完整内容以浮窗浮现，移开消失，无需点开。</p>
+
+      <!-- Card 2: Edge-Mirrored Mini Bar -->
+      <div class="bento-card span-5 reveal">
+        <div>
+          <div class="bento-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+          </div>
+          <h3>按边镜像迷你悬浮条</h3>
+          <p>收起仅占 56px 彩标。贴右边缘时色点栏稳贴屏外、列表向左平滑滑出；拖到左边缘自动镜像，全程不抢前台焦点。</p>
+        </div>
+        <div class="mirror-box">
+          <div class="mirror-mini right" id="mirrorDemoMini">
+            <div class="mm-list">
+              <div class="mm-line"></div>
+              <div class="mm-line"></div>
+              <div class="mm-line" style="width:62%"></div>
+            </div>
+            <div class="mm-rail">
+              <i style="background:#fbbf24"></i>
+              <i style="background:#34d399"></i>
+              <i style="background:#60a5fa"></i>
+            </div>
+          </div>
+          <button class="mirror-toggle" id="mirrorToggleBtn">点我切换左右停靠</button>
+        </div>
       </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">🏷️</span>
-        <h3>多标签 + 分组</h3>
-        <p>无限标签、按使用频率排序、一键分组视图。</p>
+
+      <!-- Card 3: Color Swatches & Paper Tint -->
+      <div class="bento-card span-6 reveal">
+        <div>
+          <div class="bento-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+          </div>
+          <h3>水彩纸色与亮 / 暗原生玻璃</h3>
+          <p>6 色物理便签色卡，编辑切色平滑晕染；暗黑模式独立调校玻璃卡片与顶部微高光描边，全面适配系统「减弱动态效果」。</p>
+        </div>
+        <div class="swatch-playground" id="swatchPlayground">
+          <div class="swatch-bar" id="swatchBar">
+            <button class="paper-swatch active" data-rgb="251,191,36" data-name="柠檬黄 · 常用命令" style="background:#fbbf24" aria-label="柠檬黄"></button>
+            <button class="paper-swatch" data-rgb="52,211,153" data-name="薄荷绿 · 生产节点" style="background:#34d399" aria-label="薄荷绿"></button>
+            <button class="paper-swatch" data-rgb="96,165,250" data-name="晴空蓝 · 开发模板" style="background:#60a5fa" aria-label="晴空蓝"></button>
+            <button class="paper-swatch" data-rgb="244,114,182" data-name="樱花粉 · 常用文案" style="background:#f472b6" aria-label="樱花粉"></button>
+            <button class="paper-swatch" data-rgb="251,146,60" data-name="南瓜橙 · 紧急应急" style="background:#fb923c" aria-label="南瓜橙"></button>
+            <button class="paper-swatch" data-rgb="167,139,250" data-name="薰衣紫 · 灵感片段" style="background:#a78bfa" aria-label="薰衣紫"></button>
+          </div>
+          <div class="swatch-preview-line" id="swatchTitle">柠檬黄 · 常用命令</div>
+          <div class="swatch-preview-sub">点击上方圆点，感受编辑器纸张实时晕染过渡</div>
+        </div>
       </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">🔍</span>
-        <h3>智能搜索</h3>
-        <p>多关键词空格分隔（AND 逻辑），跨标题 / 内容 / 标签秒级命中。</p>
-      </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">⭐</span>
-        <h3>收藏 & 锁定</h3>
-        <p>星标便签永远置顶；锁定便签删除前二次确认，防误删。</p>
-      </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">📋</span>
-        <h3>复制历史</h3>
-        <p>最近 10 条自动留档，⌘ ⇧ V 随手回捞。</p>
-      </div>
-      <div class="feature-card reveal">
-        <span class="feature-icon">🎬</span>
-        <h3>赏心悦目</h3>
-        <p>窗口置顶 · 边缘吸附 · 主窗口↔悬浮条丝滑 morph · 卡片 hover · 复制闪光。</p>
+
+      <!-- Card 4: Resident & Privacy -->
+      <div class="bento-card span-6 reveal">
+        <div>
+          <div class="bento-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>常驻标配，数据稳如磐石</h3>
+          <p>支持开机自启、隐藏 Dock 图标（仅菜单栏运行）、重启恢复窗口与停靠位置。纯本地 JSON 存储，损坏自动留存现场不覆盖，30 条复制历史关闭持久化即刻清除磁盘。</p>
+        </div>
+        <div class="mini-tags">
+          <span class="mini-tag">开机自动启动</span>
+          <span class="mini-tag">仅菜单栏运行</span>
+          <span class="mini-tag">30 条持久复制历史</span>
+          <span class="mini-tag">7 天自动备份</span>
+          <span class="mini-tag">手动备份永不误删</span>
+          <span class="mini-tag">应用内检查更新</span>
+          <span class="mini-tag">即时中 / 英切换</span>
+          <span class="mini-tag">Markdown 悬停预览</span>
+        </div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ========== Quick Start ========== -->
-<section class="section" id="start" style="padding-top:40px">
+<!-- ========== Metrics Band ========== -->
+<section class="section" style="padding-top:16px">
   <div class="container">
-    <div class="sec-header reveal">
-      <h2><span class="accent">快速</span>开始</h2>
-      <p>两种方式，任选其一</p>
-    </div>
-
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px" class="reveal quick-start-grid">
-      <!-- Download -->
+    <div class="metrics-band reveal" id="metricsBand">
       <div>
-        <h3 style="font-size:16px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px">
-          <span style="color:var(--accent)">①</span> 下载 Release（推荐）
-        </h3>
-        <div class="terminal">
-          <div class="terminal-bar">
-            <div class="dots"><span></span><span></span><span></span></div>
-            <span class="label">下载后解压拖入「应用程序」</span>
-          </div>
-          <div class="terminal-body">
-            <div><span class="comment"># 首次打开被拦截？右键 → 打开 即可</span></div>
-            <div><span class="comment"># 或命令行去除隔离标记</span></div>
-            <div><span class="prompt">$ </span><span class="cmd">xattr -dr com.apple.quarantine /Applications/CopyNote.app</span></div>
-          </div>
-        </div>
+        <div class="metric-val" data-count="1.1" data-prefix="~" data-suffix=" MB" data-decimals="1">~1.1 MB</div>
+        <div class="metric-label">双架构通用包体积</div>
+        <div class="metric-sub">Apple Silicon &amp; Intel 原生编译</div>
       </div>
-      <!-- Source -->
       <div>
-        <h3 style="font-size:16px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px">
-          <span style="color:var(--accent)">②</span> 源码编译
-        </h3>
-        <div class="terminal">
-          <div class="terminal-bar">
-            <div class="dots"><span></span><span></span><span></span></div>
-            <span class="label">Terminal</span>
-          </div>
-          <div class="terminal-body">
-            <div><span class="prompt">$ </span><span class="cmd">git clone https://github.com/demario1201-creator/CopyNote.git</span></div>
-            <div><span class="prompt">$ </span><span class="cmd">cd CopyNote</span></div>
-            <div><span class="prompt">$ </span><span class="cmd">swift build --disable-sandbox</span></div>
-            <div><span class="prompt">$ </span><span class="cmd">bash script/build_and_run.sh run</span></div>
-            <div class="out">Build complete! ✓</div>
-          </div>
-        </div>
+        <div class="metric-val" data-count="0" data-suffix=" 依赖">0 依赖</div>
+        <div class="metric-label">零第三方框架</div>
+        <div class="metric-sub">没有 Electron，没有 WebView</div>
+      </div>
+      <div>
+        <div class="metric-val" data-count="100" data-suffix="%">100%</div>
+        <div class="metric-label">本地数据主权</div>
+        <div class="metric-sub">零账号 · 零遥测 · 主动点击才检查更新</div>
       </div>
     </div>
-    <p style="text-align:center;font-size:13px;color:var(--text-muted)" class="reveal">
-      系统要求：macOS 14.0+ (Sonoma) · Apple Silicon
-    </p>
   </div>
 </section>
+
 <!-- ========== Shortcuts ========== -->
-<section class="section" id="shortcuts" style="padding-top:40px">
+<section class="section" id="shortcuts">
   <div class="container">
     <div class="sec-header reveal">
-      <h2><span class="accent">快捷键</span></h2>
-      <p>全部可在设置中自定义，冲突自动提示</p>
+      <span class="sec-eyebrow">Keyboard First</span>
+      <h2>一套顺手的快捷键，省下每天上百次切换</h2>
+      <p>全部快捷键支持在「设置 → 快捷键」自由录制，冲突自动提示。</p>
     </div>
-    <div class="shortcuts reveal">
-      <table>
-        <thead>
-          <tr><th>快捷键</th><th>功能</th><th>作用域</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>⌥ ⌘ N</td><td>切换主窗口 / 悬浮条</td><td>全局</td></tr>
-          <tr><td>⌘ N</td><td>新建便签</td><td>应用内</td></tr>
-          <tr><td>⌘ E</td><td>编辑选中便签</td><td>应用内</td></tr>
-          <tr><td>⌘ D</td><td>复制一份副本</td><td>应用内</td></tr>
-          <tr><td>⌘ ↵</td><td>复制选中便签内容</td><td>应用内</td></tr>
-          <tr><td>⌘ ⇧ V</td><td>打开复制历史</td><td>应用内</td></tr>
-          <tr><td>⌫</td><td>删除选中便签</td><td>应用内</td></tr>
-        </tbody>
-      </table>
+    <div class="shortcuts-grid">
+      <div class="shortcut-panel reveal">
+        <h3>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent)"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Spotlight 键盘流
+        </h3>
+        <div class="shortcut-list">
+          <div class="shortcut-row"><span class="desc">全局唤出主窗并聚焦搜索 / 收起</span><span class="shortcut-keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd></span></div>
+          <div class="shortcut-row"><span class="desc">在当前搜索结果中上下选条</span><span class="shortcut-keys"><kbd>↑</kbd><kbd>↓</kbd></span></div>
+          <div class="shortcut-row"><span class="desc">复制选中项（或首条）并自动收起</span><span class="shortcut-keys"><kbd>↵</kbd></span></div>
+          <div class="shortcut-row"><span class="desc">依次关闭历史 → 清空搜索 → 收起</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
+        </div>
+      </div>
+      <div class="shortcut-panel reveal">
+        <h3>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--warm)"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 8h.01M10 8h.01M14 8h.01"/></svg>
+          应用内高效管理
+        </h3>
+        <div class="shortcut-list">
+          <div class="shortcut-row"><span class="desc">新建便签 / 编辑选中便签</span><span class="shortcut-keys"><kbd>⌘</kbd><kbd>N</kbd><span class="key-sep">/</span><kbd>⌘</kbd><kbd>E</kbd></span></div>
+          <div class="shortcut-row"><span class="desc">复制选中便签内容 / 创建副本</span><span class="shortcut-keys"><kbd>⌘</kbd><kbd>↵</kbd><span class="key-sep">/</span><kbd>⌘</kbd><kbd>D</kbd></span></div>
+          <div class="shortcut-row"><span class="desc">打开最近 30 条复制历史</span><span class="shortcut-keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd></span></div>
+          <div class="shortcut-row"><span class="desc">删除选中便签（锁定自动二次确认）</span><span class="shortcut-keys"><kbd>⌫</kbd></span></div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- ========== CTA ========== -->
-<section class="cta-section">
-  <div class="container reveal">
-    <h2>把翻找复制的时间省回来</h2>
-    <p>下载 CopyNote，让每次复制变成一次点击。</p>
-    <div class="hero-cta">
-      <a href="https://github.com/demario1201-creator/CopyNote/releases" class="btn btn-primary">下载最新版</a>
-      <a href="https://github.com/demario1201-creator/CopyNote" class="btn btn-secondary">GitHub</a>
+<!-- ========== Quick Install ========== -->
+<section class="section" id="install">
+  <div class="container">
+    <div class="sec-header reveal">
+      <span class="sec-eyebrow">Get Started</span>
+      <h2>十秒装好，即刻开用</h2>
+      <p>支持 macOS 14.0+ (Sonoma 及以上)，Apple Silicon 与 Intel 通用。</p>
+    </div>
+
+    <div class="install-grid">
+      <div class="install-card reveal">
+        <h3>下载通用版安装包 <span class="install-badge">推荐</span></h3>
+        <p style="font-size:14px;color:var(--text-secondary)">下载 <strong style="color:var(--text)">CopyNote.zip</strong>（约 1.1 MB）解压，将 <code style="font-family:'SF Mono',monospace;font-size:12.5px">CopyNote.app</code> 拖入「应用程序」即可运行，后续可直接在菜单栏「检查更新」。</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a href="https://github.com/demario1201-creator/CopyNote/releases/download/v2.0.0/CopyNote.zip" class="btn btn-primary" style="padding:10px 18px;font-size:13.5px">下载 v2.0.0 (.zip)</a>
+          <a href="https://github.com/demario1201-creator/CopyNote/releases" class="btn btn-secondary" style="padding:10px 16px;font-size:13.5px">全部 Releases</a>
+        </div>
+        <details class="gatekeeper-tip">
+          <summary>首次打开遇 macOS Gatekeeper 提示怎么办？</summary>
+          <p>因未做付费商业公证，首次运行右键 <strong>CopyNote.app → 打开</strong> 放行一次即可；或执行下方命令一键去除隔离标记：</p>
+        </details>
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span class="terminal-label">去除隔离标记（可选）</span>
+            <button class="copy-cmd-btn" data-copy="xattr -dr com.apple.quarantine /Applications/CopyNote.app">复制命令</button>
+          </div>
+          <div class="terminal-body">
+            <div><span class="p">$ </span>xattr -dr com.apple.quarantine /Applications/CopyNote.app</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="install-card reveal">
+        <h3>从源码编译打包</h3>
+        <p style="font-size:14px;color:var(--text-secondary)">单 SwiftPM 包、零外部依赖、无需 Xcode 工程。支持一键开发运行、单架构 Release 或双架构通用包构建。</p>
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span class="terminal-label">Terminal · SwiftPM</span>
+            <button class="copy-cmd-btn" data-copy="git clone https://github.com/demario1201-creator/CopyNote.git&#10;cd CopyNote&#10;bash script/build_and_run.sh universal">复制全部</button>
+          </div>
+          <div class="terminal-body">
+            <div><span class="p">$ </span>git clone https://github.com/demario1201-creator/CopyNote.git</div>
+            <div><span class="p">$ </span>cd CopyNote</div>
+            <div><span class="c"># 开发快速运行</span></div>
+            <div><span class="p">$ </span>bash script/build_and_run.sh run</div>
+            <div><span class="c"># 构建 Apple Silicon + Intel 双架构通用包 (~1.1 MB)</span></div>
+            <div><span class="p">$ </span>bash script/build_and_run.sh universal</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Final CTA ========== -->
+<section class="section" style="padding-top:24px">
+  <div class="container">
+    <div class="cta-box reveal">
+      <h2>把每天翻找复制的零碎时间，还给自己</h2>
+      <p>下载 CopyNote 2.0，让高频片段永远停在屏幕边缘触手可及。</p>
+      <div class="hero-cta" style="margin-bottom:0">
+        <a href="https://github.com/demario1201-creator/CopyNote/releases/download/v2.0.0/CopyNote.zip" class="btn btn-primary">免费下载 CopyNote 2.0</a>
+        <a href="https://github.com/demario1201-creator/CopyNote" class="btn btn-secondary">去 GitHub 点颗 Star</a>
+      </div>
     </div>
   </div>
 </section>
 
 <!-- ========== Footer ========== -->
 <footer>
-  <div class="container">
-    <img src="copynote-icon.png" alt="CopyNote" style="width:48px;height:48px;border-radius:12px;margin-bottom:8px">
-    <div class="links">
+  <div class="container footer-inner">
+    <div class="footer-left">
+      <img src="copynote-icon.png" alt="CopyNote">
+      <div>
+        <div style="font-size:14px;font-weight:650">CopyNote 2.0</div>
+        <div class="footer-copy">MIT License © 2026 demario1201-creator · 原生 SwiftUI + AppKit</div>
+      </div>
+    </div>
+    <div class="footer-links">
       <a href="https://github.com/demario1201-creator/CopyNote">GitHub</a>
       <a href="https://github.com/demario1201-creator/CopyNote/releases">Releases</a>
       <a href="https://github.com/demario1201-creator/CopyNote/issues">报告问题</a>
       <a href="https://github.com/demario1201-creator/CopyNote/discussions">功能建议</a>
     </div>
-    <p class="copy">MIT License © 2026 CopyNote · 原生 SwiftUI + AppKit · 零依赖</p>
   </div>
 </footer>
 
 <script>
-// Scroll reveal
-const observer = new IntersectionObserver((entries) => {
-  entries.forEach(e => {
-    if (e.isIntersecting) {
-      e.target.classList.add('visible');
-      observer.unobserve(e.target);
+(() => {
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ========== 1. Theme Toggle (Default Dark) ==========
+  const html = document.documentElement;
+  const themeBtn = document.getElementById('themeToggle');
+  const themeIcon = document.getElementById('themeIcon');
+  const sunSvg = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>';
+  const moonSvg = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+
+  function setTheme(theme) {
+    html.setAttribute('data-theme', theme);
+    themeIcon.innerHTML = theme === 'dark' ? sunSvg : moonSvg;
+    try { localStorage.setItem('copynote-site-theme', theme); } catch (_) {}
+  }
+
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem('copynote-site-theme'); } catch (_) {}
+  setTheme(savedTheme === 'light' ? 'light' : 'dark');
+
+  themeBtn.addEventListener('click', () => {
+    setTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+
+  // ========== 2. Scroll Progress & Nav Elevation ==========
+  const progressBar = document.getElementById('scrollProgress');
+  const topNav = document.getElementById('topNav');
+  window.addEventListener('scroll', () => {
+    const h = document.documentElement;
+    const pct = h.scrollHeight > h.clientHeight ? (window.scrollY / (h.scrollHeight - h.clientHeight)) * 100 : 0;
+    progressBar.style.width = pct + '%';
+    topNav.classList.toggle('scrolled', window.scrollY > 24);
+  }, { passive: true });
+
+  // ========== 3. Scroll Reveal & Counter Animation ==========
+  const revealObs = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('visible');
+      revealObs.unobserve(entry.target);
+    });
+  }, { threshold: 0.04, rootMargin: '0px' });
+  document.querySelectorAll('.reveal').forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.96) {
+      el.classList.add('visible');
+    } else {
+      revealObs.observe(el);
     }
   });
-}, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
 
-document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+  const metricsBand = document.getElementById('metricsBand');
+  if (metricsBand && !prefersReducedMotion) {
+    const countObs = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        metricsBand.querySelectorAll('[data-count]').forEach((el) => {
+          const target = parseFloat(el.dataset.count);
+          const prefix = el.dataset.prefix || '';
+          const suffix = el.dataset.suffix || '';
+          const dec = parseInt(el.dataset.decimals || '0', 10);
+          const start = performance.now();
+          const dur = 900;
+          function tick(now) {
+            const p = Math.min(1, (now - start) / dur);
+            const eased = 1 - Math.pow(1 - p, 3);
+            const cur = (target * eased).toFixed(dec);
+            el.textContent = prefix + cur + suffix;
+            if (p < 1) requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        });
+        countObs.unobserve(entry.target);
+      });
+    }, { threshold: 0.35 });
+    countObs.observe(metricsBand);
+  }
 
-// Note mockup click-to-copy animation
-document.querySelectorAll('.note-item').forEach(item => {
-  item.addEventListener('click', () => {
-    document.querySelectorAll('.note-item').forEach(n => {
-      n.classList.remove('flash');
-      n.querySelector('.nc-meta').innerHTML = '⌘ ↵';
-      n.querySelector('.nc-meta').style.color = '';
+  // ========== 4. Bento Spotlight Cursor Glow ==========
+  document.querySelectorAll('.bento-card').forEach((card) => {
+    card.addEventListener('mousemove', (e) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
+      card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
     });
-    item.classList.add('flash');
-    item.querySelector('.nc-meta').textContent = '✓ 已复制';
-    item.querySelector('.nc-meta').style.color = 'var(--accent)';
   });
-});
 
-// Smooth nav border on scroll
-const nav = document.querySelector('nav');
-window.addEventListener('scroll', () => {
-  nav.style.borderColor = window.scrollY > 20 ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.08)';
-});
+  // ========== 5. Interactive Hero Desktop Stage ==========
+  const demoNotes = [
+    { id: 'n1', title: '生产服务器 SSH', content: 'ssh -i ~/.ssh/prod.pem admin@10.0.12.8', color: '#fbbf24', tag: 'ops', pinned: true },
+    { id: 'n2', title: '部署前安全检查 API', content: 'curl -sS https://api.internal/health | jq .', color: '#34d399', tag: 'api', pinned: false },
+    { id: 'n3', title: 'Docker 日志追踪', content: 'docker logs -f --tail 200 copynote-worker', color: '#60a5fa', tag: 'docker', pinned: false },
+    { id: 'n4', title: '周报常用开头模板', content: '本周核心进展：完成 2.0 键盘流与性能压测…', color: '#f472b6', tag: 'writing', pinned: false }
+  ];
+
+  const stageCanvas = document.getElementById('stageCanvas');
+  const demoList = document.getElementById('demoNoteList');
+  const searchInput = document.getElementById('demoSearchInput');
+  const searchBox = document.getElementById('demoSearchBox');
+  const miniDock = document.getElementById('demoMiniDock');
+  const miniPeekList = document.getElementById('miniPeekList');
+  const miniSwatches = document.getElementById('miniSwatches');
+  const miniSidebar = document.getElementById('miniSidebar');
+  const toggleCollapseBtn = document.getElementById('toggleCollapseBtn');
+  const toggleEdgeBtn = document.getElementById('toggleEdgeBtn');
+  const replayDemoBtn = document.getElementById('replayDemoBtn');
+  const winHideBtn = document.getElementById('winHideBtn');
+  const toast = document.getElementById('clipboardToast');
+  const toastVal = document.getElementById('clipboardToastVal');
+  const stepChips = document.querySelectorAll('.step-chip');
+
+  let selectedId = 'n1';
+  let copiedId = null;
+  let toastTimer = null;
+  let autoTimers = [];
+  let userTookOver = false;
+
+  function setActiveStep(stepNum) {
+    stepChips.forEach((chip) => {
+      chip.classList.toggle('active', chip.dataset.step === String(stepNum));
+    });
+  }
+
+  function showToast(text) {
+    toastVal.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  function filteredNotes() {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) return demoNotes;
+    const terms = q.split(/\s+/);
+    return demoNotes.filter((n) =>
+      terms.every((t) =>
+        n.title.toLowerCase().includes(t) ||
+        n.content.toLowerCase().includes(t) ||
+        n.tag.toLowerCase().includes(t)
+      )
+    );
+  }
+
+  function renderMainList() {
+    const list = filteredNotes();
+    if (!list.some((n) => n.id === selectedId)) {
+      selectedId = list[0] ? list[0].id : null;
+    }
+    demoList.innerHTML = '';
+    if (!list.length) {
+      demoList.innerHTML = '<div style="padding:48px 12px;text-align:center;font-size:13px;color:var(--text-muted)">无匹配结果，按 Esc 清空搜索</div>';
+      return;
+    }
+    list.forEach((n) => {
+      const row = document.createElement('div');
+      row.className = 'demo-note' + (n.id === selectedId ? ' selected' : '') + (n.id === copiedId ? ' copied' : '');
+      row.innerHTML = `
+        <div class="note-bar" style="background:${n.color}"></div>
+        <div class="note-body">
+          <div class="note-head">
+            ${n.pinned ? '<span class="note-star">★</span>' : ''}
+            <span class="note-title">${n.title}</span>
+          </div>
+          <div class="note-content">${n.content}</div>
+          <div class="note-tags"><span class="note-tag">#${n.tag}</span></div>
+        </div>
+        <span class="copied-pill">✓ 已复制</span>
+      `;
+      row.addEventListener('click', () => {
+        stopAutoDemo();
+        selectedId = n.id;
+        triggerCopy(n);
+      });
+      demoList.appendChild(row);
+    });
+  }
+
+  function renderMiniBar() {
+    miniPeekList.innerHTML = '';
+    miniSwatches.innerHTML = '';
+    demoNotes.forEach((n) => {
+      const row = document.createElement('div');
+      row.className = 'mini-peek-row';
+      row.dataset.id = n.id;
+      row.innerHTML = `
+        <span class="m-dot" style="background:${n.color}"></span>
+        <div class="m-txt">
+          <div class="m-t">${n.title}</div>
+          <div class="m-s">${n.content}</div>
+        </div>
+        <span class="m-ok">✓</span>
+      `;
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        stopAutoDemo();
+        flashMiniNote(n);
+      });
+      miniPeekList.appendChild(row);
+
+      const dot = document.createElement('button');
+      dot.className = 'swatch-dot';
+      dot.style.background = n.color;
+      dot.title = '单击复制：' + n.title;
+      dot.dataset.id = n.id;
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        stopAutoDemo();
+        flashMiniNote(n);
+      });
+      miniSwatches.appendChild(dot);
+    });
+  }
+
+  function flashMiniNote(note) {
+    setActiveStep(3);
+    showToast(note.content);
+    const row = miniPeekList.querySelector(`[data-id="${note.id}"]`);
+    const dot = miniSwatches.querySelector(`[data-id="${note.id}"]`);
+    if (row) {
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 900);
+    }
+    if (dot) {
+      dot.classList.add('flash');
+      setTimeout(() => dot.classList.remove('flash'), 900);
+    }
+  }
+
+  function triggerCopy(note) {
+    copiedId = note.id;
+    setActiveStep(2);
+    renderMainList();
+    showToast(note.content);
+    setTimeout(() => {
+      if (copiedId === note.id) {
+        copiedId = null;
+        renderMainList();
+      }
+    }, 950);
+  }
+
+  function setCollapsed(collapsed) {
+    stageCanvas.classList.toggle('is-collapsed', collapsed);
+    toggleCollapseBtn.textContent = collapsed ? '展开主窗口' : '收起为悬浮条';
+    toggleCollapseBtn.classList.toggle('active', collapsed);
+    if (collapsed) {
+      miniDock.classList.add('snap-glow');
+      setTimeout(() => miniDock.classList.remove('snap-glow'), 520);
+    } else {
+      miniDock.classList.remove('peek');
+    }
+  }
+
+  function stopAutoDemo() {
+    userTookOver = true;
+    autoTimers.forEach((id) => clearTimeout(id));
+    autoTimers = [];
+  }
+
+  function schedule(fn, ms) {
+    const id = setTimeout(() => {
+      if (!userTookOver) fn();
+    }, ms);
+    autoTimers.push(id);
+  }
+
+  function runAutoDemo() {
+    autoTimers.forEach((id) => clearTimeout(id));
+    autoTimers = [];
+    userTookOver = false;
+    setCollapsed(false);
+    miniDock.classList.remove('peek');
+    searchInput.value = '';
+    selectedId = 'n1';
+    copiedId = null;
+    setActiveStep(1);
+    renderMainList();
+
+    if (prefersReducedMotion) return;
+
+    // Step 1: Type "ssh" into search bar
+    const word = 'ssh';
+    searchBox.classList.add('focused');
+    for (let i = 0; i < word.length; i++) {
+      schedule(() => {
+        searchInput.value = word.slice(0, i + 1);
+        renderMainList();
+      }, 700 + i * 190);
+    }
+
+    // Step 2: Hit Enter to copy
+    schedule(() => {
+      searchBox.classList.remove('focused');
+      triggerCopy(demoNotes[0]);
+    }, 1750);
+
+    // Step 3: Collapse into mini bar + snap glow + mirror peek + swatch flash
+    schedule(() => {
+      setActiveStep(3);
+      setCollapsed(true);
+    }, 2950);
+
+    schedule(() => {
+      miniDock.classList.add('peek');
+    }, 3650);
+
+    schedule(() => {
+      flashMiniNote(demoNotes[1]);
+    }, 4500);
+
+    // Reset back to full interactive state and gently loop once more
+    schedule(() => {
+      miniDock.classList.remove('peek');
+      searchInput.value = '';
+      setCollapsed(false);
+      setActiveStep(1);
+      renderMainList();
+    }, 6200);
+
+    schedule(() => {
+      runAutoDemo();
+    }, 9000);
+  }
+
+  searchInput.addEventListener('focus', stopAutoDemo);
+  searchInput.addEventListener('input', () => {
+    stopAutoDemo();
+    setActiveStep(1);
+    renderMainList();
+  });
+  searchInput.addEventListener('keydown', (e) => {
+    const list = filteredNotes();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!list.length) return;
+      const idx = list.findIndex((n) => n.id === selectedId);
+      const next = e.key === 'ArrowDown'
+        ? Math.min(list.length - 1, idx + 1)
+        : Math.max(0, idx - 1);
+      selectedId = list[next].id;
+      renderMainList();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = list.find((n) => n.id === selectedId) || list[0];
+      if (target) {
+        triggerCopy(target);
+        setTimeout(() => setCollapsed(true), 650);
+      }
+    } else if (e.key === 'Escape') {
+      if (searchInput.value) {
+        searchInput.value = '';
+        renderMainList();
+      } else {
+        setCollapsed(true);
+      }
+    }
+  });
+
+  toggleCollapseBtn.addEventListener('click', () => {
+    stopAutoDemo();
+    setCollapsed(!stageCanvas.classList.contains('is-collapsed'));
+  });
+  winHideBtn.addEventListener('click', () => {
+    stopAutoDemo();
+    setCollapsed(true);
+  });
+  miniSidebar.addEventListener('click', () => {
+    stopAutoDemo();
+    if (stageCanvas.classList.contains('is-collapsed')) {
+      setCollapsed(false);
+    } else {
+      miniDock.classList.toggle('peek');
+    }
+  });
+  toggleEdgeBtn.addEventListener('click', () => {
+    stopAutoDemo();
+    const isLeft = stageCanvas.classList.toggle('edge-left');
+    toggleEdgeBtn.textContent = isLeft ? '切至右边缘' : '切至左边缘';
+    miniDock.classList.add('snap-glow');
+    setTimeout(() => miniDock.classList.remove('snap-glow'), 460);
+  });
+  replayDemoBtn.addEventListener('click', () => {
+    runAutoDemo();
+  });
+
+  renderMainList();
+  renderMiniBar();
+  setTimeout(runAutoDemo, 900);
+
+  // ========== 6. Bento Interactive Widgets ==========
+  // 6a. Keyboard flow sequential lighting
+  const kbdNodes = document.querySelectorAll('#kbdFlowAnim .kbd-node');
+  if (kbdNodes.length && !prefersReducedMotion) {
+    let kIdx = 0;
+    setInterval(() => {
+      kbdNodes.forEach((n, i) => n.classList.toggle('lit', i === kIdx));
+      kIdx = (kIdx + 1) % kbdNodes.length;
+    }, 1100);
+  }
+
+  // 6b. Mirror mini demo toggle
+  const mirrorMini = document.getElementById('mirrorDemoMini');
+  const mirrorToggleBtn = document.getElementById('mirrorToggleBtn');
+  if (mirrorMini && mirrorToggleBtn) {
+    mirrorToggleBtn.addEventListener('click', () => {
+      const toLeft = mirrorMini.classList.contains('right');
+      mirrorMini.classList.toggle('right', !toLeft);
+      mirrorMini.classList.toggle('left', toLeft);
+    });
+  }
+
+  // 6c. Paper swatch watercolor transition
+  const swatchPlayground = document.getElementById('swatchPlayground');
+  const swatchTitle = document.getElementById('swatchTitle');
+  document.querySelectorAll('.paper-swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.paper-swatch').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const rgb = btn.dataset.rgb;
+      swatchPlayground.style.background = `linear-gradient(135deg, rgba(${rgb}, 0.20), rgba(${rgb}, 0.04))`;
+      swatchPlayground.style.borderColor = `rgba(${rgb}, 0.42)`;
+      swatchTitle.textContent = btn.dataset.name;
+    });
+  });
+
+  // ========== 7. One-Click Copy for Terminal Commands ==========
+  document.querySelectorAll('.copy-cmd-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copy;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      const prev = btn.textContent;
+      btn.textContent = '✓ 已复制';
+      btn.classList.add('done');
+      setTimeout(() => {
+        btn.textContent = prev;
+        btn.classList.remove('done');
+      }, 1600);
+    });
+  });
+})();
 </script>
 
 </body>
